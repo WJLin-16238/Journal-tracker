@@ -111,9 +111,9 @@
       <select id="range">
         <option value="1">Last 24 hours</option>
         <option value="3">Last 3 days</option>
-        <option value="7" selected>Last 7 days</option>
+        <option value="7">Last 7 days</option>
         <option value="30">Last 30 days</option>
-        <option value="9999">All time</option>
+        <option value="9999" selected>All time</option>
       </select>
     </div>
     <div class="controls">
@@ -129,7 +129,7 @@
 </header>
 
 <main class="wrap">
-  <div class="summary"><span id="count"></span><button id="markRead">Mark all as read</button></div>
+  <div class="summary"><span><button id="back" hidden>← Back</button> <span id="count"></span></span><button id="markRead">Mark all as read</button></div>
   <div id="list"></div>
   <button class="more" id="more" hidden>Show more</button>
   <footer id="foot"></footer>
@@ -339,6 +339,10 @@
   }
 
   function render() {
+    // News & Comment has no journal filter: hide the dropdown and the per-day journal line there
+    var newsView = state.view === 'news';
+    $('journal').hidden = newsView;
+    if (newsView && $('journal').value) { $('journal').value = ''; state.back = null; $('back').hidden = true; }
     var all = filtered(true), sel = $('journal').value;
     var list = sel ? filtered() : all;
     updateJournalCounts(all);
@@ -359,7 +363,7 @@
       var day = fmtDay(a.first_seen);
       if (day !== lastDay) {
         html.push('<h2 class="day">' + day + '</h2>');
-        if (!sel) {
+        if (!sel && !newsView) {
           var m = perDay[day];
           html.push('<div class="daysum">' + Object.keys(m).sort(function (x, y) { return m[y] - m[x] || abbr(x).localeCompare(abbr(y)); })
             .map(function (j) { return '<button data-jump="' + esc(j) + '" title="' + esc(j) + '">' + esc(abbr(j)) + ' (' + m[j] + ')</button>'; })
@@ -447,7 +451,27 @@
       ((d.pfail || []).length ? '<br><span class="err">Couldn\'t load: ' + d.pfail.map(esc).join(', ') + ' (refresh later to retry)</span>' : '');
   }
 
+  /* Clicking a journal in the per-day line filters to it; Back (or the browser's back) returns to the list where you were. */
+  function jumpTo(journal) {
+    state.back = { journal: $('journal').value, shown: state.shown, y: window.scrollY };
+    try { history.pushState({ jump: journal }, ''); } catch (e) {}
+    $('journal').value = journal; state.shown = PAGE; render(); window.scrollTo(0, 0);
+    $('back').hidden = false;
+  }
+  function goBack() {
+    var b = state.back; if (!b) return;
+    state.back = null; $('back').hidden = true;
+    $('journal').value = b.journal; state.shown = b.shown; render();
+    window.scrollTo(0, b.y);
+  }
+
   function bind() {
+    $('back').addEventListener('click', function () {
+      if (history.state && history.state.jump) history.back(); else goBack();
+    });
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    window.addEventListener('popstate', function () { if (state.back) goBack(); });
+    $('journal').addEventListener('change', function () { if (state.back) { state.back = null; $('back').hidden = true; } });
     ['q', 'journal', 'range'].forEach(function (id) {
       $(id).addEventListener('input', function () { state.shown = PAGE; render(); });
     });
@@ -473,7 +497,7 @@
     bindManage();
     $('list').addEventListener('click', function (e) {
       var jb = e.target.closest('[data-jump]');
-      if (jb) { $('journal').value = jb.dataset.jump; state.shown = PAGE; render(); window.scrollTo(0, 0); return; }
+      if (jb) { jumpTo(jb.dataset.jump); return; }
       var b = e.target.closest('.star'); if (!b) return;
       var doi = b.dataset.doi;
       if (state.stars[doi]) delete state.stars[doi];
