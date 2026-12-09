@@ -56,7 +56,7 @@
 
 **主題按鈕**：分兩排，可以同時各選一個（例如 Plants + Ecology），再按一次取消，按 All 全部清除。
 - 第一排是生物類群：All / Microbes / Plants / Animals / Insects & Pests（Microbes 包含細菌、病毒、真菌）。期刊本身屬於該類群的文章一定會出現（微生物期刊 → Microbes、New Phytologist → Plants、害蟲期刊 → Insects & Pests）；其他期刊看標題或摘要有沒有相關字。
-- 第二排是學科：Ecology / Evolutionary Biology / Molecular Biology / Physiology / Behaviour。生態類期刊的文章一定在 Ecology；其他判斷方式是「標題提到」或「摘要中出現至少兩個不同的相關字」，避免只是順帶提一下就被歸類。
+- 第二排是學科：Ecology / Evolutionary Biology / Molecular Biology / Physiology / Behaviour / Reviews。Reviews 包含綜述期刊（分類「綜述」：Annual Review of Entomology、Current Opinion in Insect Science、Trends in Ecology & Evolution）的所有文章，以及標題明確是綜述的文章（例如「…: a review」、systematic review、meta-analysis）。綜述期刊也仍會出現在對應的主題（例如 Current Opinion in Insect Science 也在 Insects & Pests）。生態類期刊的文章一定在 Ecology；其他判斷方式是「標題提到」或「摘要中出現至少兩個不同的相關字」，避免只是順帶提一下就被歸類。
 - 詞彙在 `docs/index.html` 的 `TOPICS`（類群）和 `THEMES`（學科）。
 
 **★ Saved 分頁**：按文章右上角的 ☆ 收藏，收藏的文章都在這個分頁，不受時間範圍限制。
@@ -79,6 +79,10 @@
 - 資料直接壓縮在連結裡（`#restore=` 後面那段只留在瀏覽器，不會傳到 GitHub 或任何伺服器）。GitHub 權杖不會被放進備份。
 - 設定有變動、而且超過 7 天沒備份時，「Back up」按鈕旁會出現紅點提醒。
 - 收藏很多文章時，為了符合 LINE 訊息 5000 字的上限，會自動縮短文章標題。
+
+**Daily / Weekly**：在 All 的期刊總覽畫面，右側可以切換「Daily」（每天各期刊的新文章數）和「Weekly」（每週一到週日的統整）。
+
+**NEW 標記**：上次來訪之後才出現的文章會標 NEW（第一次來訪時，標示最近 24 小時內的文章）。
 
 分類欄位可以從現有分類中選，也可以直接打新的名稱（例如「植物病理」），首頁就會多一個分類按鈕。
 

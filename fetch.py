@@ -222,6 +222,11 @@ def main():
     since = since_dt.date().isoformat()
 
     names = {j["name"] for j in cfg["journals"]}
+    cat_of = {j["name"]: j["category"] for j in cfg["journals"]}
+    # keep stored articles in step with any category changes in journals.json
+    for a in old.get("articles", []):
+        if a.get("journal") in cat_of:
+            a["category"] = cat_of[a["journal"]]
     # Drop articles from journals that were removed from journals.json.
     by_doi = {a["doi"]: a for a in old.get("articles", []) if a.get("journal") in names}
     known = set(old.get("status", {}).keys())

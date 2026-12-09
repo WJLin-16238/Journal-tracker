@@ -24,14 +24,14 @@
 
     {"name": "Pest Management Science", "category": "害蟲", "issn": ["1526-4998", "1526-498X"]},
     {"name": "Biological Control", "category": "害蟲", "issn": ["1049-9644", "1090-2112"]},
-    {"name": "Annual Review of Entomology", "category": "害蟲", "issn": ["1545-4487", "0066-4170"]},
+    {"name": "Annual Review of Entomology", "category": "綜述", "issn": ["1545-4487", "0066-4170"]},
     {"name": "Journal of Pest Science", "category": "害蟲", "issn": ["1612-4766", "1612-4758"]},
     {"name": "Entomologia Generalis", "category": "害蟲", "issn": ["0171-8177"]},
-    {"name": "Current Opinion in Insect Science", "category": "害蟲", "issn": ["2214-5745", "2214-5753"]},
+    {"name": "Current Opinion in Insect Science", "category": "綜述", "issn": ["2214-5745", "2214-5753"]},
 
     {"name": "Nature Ecology & Evolution", "category": "生態", "issn": ["2397-334X"]},
     {"name": "Ecology Letters", "category": "生態", "issn": ["1461-0248", "1461-023X"]},
-    {"name": "Trends in Ecology & Evolution", "category": "生態", "issn": ["0169-5347", "1872-8383"]},
+    {"name": "Trends in Ecology & Evolution", "category": "綜述", "issn": ["0169-5347", "1872-8383"]},
     {"name": "Global Change Biology", "category": "生態", "issn": ["1365-2486", "1354-1013"]},
     {"name": "Ecology", "category": "生態", "issn": ["1939-9170", "0012-9658"]},
     {"name": "Ecological Monographs", "category": "生態", "issn": ["1557-7015", "0012-9615"]},
