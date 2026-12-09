@@ -605,20 +605,30 @@
   }
   function fetchPersonal(j) {
     var key = 'pc:' + j.name, cache = store.get(key, null);
-    if (cache && cache.ok && Date.now() - cache.at < 3600e3) return Promise.resolve(false);
+    if (cache && cache.ok && cache.v === 2 && Date.now() - cache.at < 3600e3) return Promise.resolve(false);
     var since = new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10);
-    function tryIssn(i) {
-      if (i >= j.issn.length) return Promise.reject(new Error('no issn worked'));
-      var url = 'https://api.crossref.org/journals/' + encodeURIComponent(j.issn[i]) + '/works?rows=200&sort=created&order=desc' +
+    // Query every ISSN and merge: Crossref often files articles under only one of them.
+    function getIssn(issn) {
+      var url = 'https://api.crossref.org/journals/' + encodeURIComponent(issn) + '/works?rows=200&sort=created&order=desc' +
         '&filter=from-created-date:' + since + ',type:journal-article&select=DOI,title,author,created,published,published-online,abstract';
-      return fetch(url).then(function (r) { if (!r.ok) throw r; return r.json(); }).catch(function () { return tryIssn(i + 1); });
+      return fetch(url).then(function (r) { if (!r.ok) throw r; return r.json(); })
+        .then(function (d) { return d.message.items || []; }, function () { return null; });
+    }
+    function tryIssn() {
+      return Promise.all(j.issn.map(getIssn)).then(function (lists) {
+        var ok = lists.filter(function (l) { return l !== null; });
+        if (!ok.length) throw new Error('no issn worked');
+        return { message: { items: [].concat.apply([], ok) } };
+      });
     }
     return tryIssn(0).then(function (d) {
       var first = !cache || !cache.articles.length, old = {}, now = isoNow();
       (cache ? cache.articles : []).forEach(function (a) { old[a.doi] = a.first_seen; });
-      var arts = (d.message.items || []).map(function (it) { return toArticle(it, j); }).filter(Boolean);
+      var seen = {};
+      var arts = (d.message.items || []).map(function (it) { return toArticle(it, j); })
+        .filter(function (a) { if (!a || seen[a.doi]) return false; seen[a.doi] = 1; return true; });
       arts.forEach(function (a) { a.first_seen = old[a.doi] || (first && a.date ? a.date + 'T00:00:00+00:00' : now); });
-      store.set(key, { at: Date.now(), ok: true, articles: arts });
+      store.set(key, { v: 2, at: Date.now(), ok: true, articles: arts });
       return true;
     }).catch(function () {
       store.set(key, { at: Date.now(), ok: false, articles: cache ? cache.articles : [] });
