@@ -736,7 +736,7 @@
       date: [it['published-online'] && dateOf(it['published-online']), it.published && dateOf(it.published),
              it.created && dateOf(it.created), it.published && dateOf(it.published, true)]
             .filter(function (d) { return d && d <= new Date(Date.now() + 86400e3).toISOString().slice(0, 10); })[0] || null,
-      abstract: cleanText(it.abstract, 700), personal: true,
+      abstract: cleanText(it.abstract, 4000), personal: true,
       kind: articleKind(doi, (it.author || []).length, j.name)
     };
   }
@@ -803,10 +803,25 @@
     });
   }
 
+  /* Full abstracts: data.json only carries the first part; the rest loads in the background. */
+  function loadAbstracts() {
+    if (!state.base.articles.some(function (a) { return a.abs_more; })) return;
+    fetch('abstracts.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (full) {
+      state.base.articles.forEach(function (a) {
+        if (a.abs_more && full[a.doi]) {
+          a.abstract = full[a.doi]; a.abs_more = false;
+          delete a._bio; delete a._broad; delete a._zh;
+          Object.keys(a).forEach(function (k) { if (k.indexOf('_t_') === 0) delete a[k]; });
+        }
+      });
+      merge(); render();
+    }).catch(function () {});
+  }
+
   fetch('data.json', { cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error(r.status); return r.json();
   }).then(function (d) {
-    state.base = d; merge(); buildControls(); bind(); render(); loadPersonal();
+    state.base = d; merge(); buildControls(); bind(); render(); loadPersonal(); loadAbstracts();
   }).catch(function () {
     $('updated').textContent = '';
     $('list').innerHTML = '<div class="empty">No data yet. Run “Update journal articles” once from the Actions tab on GitHub.</div>';
