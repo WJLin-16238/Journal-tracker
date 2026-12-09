@@ -168,12 +168,18 @@ def main():
         since_dt = dt.datetime.fromisoformat(old["last_run"]) - dt.timedelta(days=3)
     since = since_dt.date().isoformat()
 
-    by_doi = {a["doi"]: a for a in old.get("articles", [])}
+    names = {j["name"] for j in cfg["journals"]}
+    # Drop articles from journals that were removed from journals.json.
+    by_doi = {a["doi"]: a for a in old.get("articles", []) if a.get("journal") in names}
+    known = set(old.get("status", {}).keys())
+    full_since = (now - dt.timedelta(days=cfg.get("lookback_days", 30))).date().isoformat()
     stamp = now.isoformat(timespec="seconds")
     status = {}
     added = 0
     for j in cfg["journals"]:
-        arts, st = fetch_journal(j, since)
+        # A newly added journal gets the full look-back window.
+        is_new_journal = first_run or j["name"] not in known
+        arts, st = fetch_journal(j, full_since if is_new_journal else since)
         status[j["name"]] = st
         mark = "OK " if st["ok"] else "ERR"
         print(f"[{mark}] {j['name']}: {st.get('count', st.get('error'))}", flush=True)
@@ -181,8 +187,8 @@ def main():
             if a["doi"] in by_doi:
                 a["first_seen"] = by_doi[a["doi"]].get("first_seen", stamp)
             else:
-                # On the first run nothing is "new", so date it by publication.
-                a["first_seen"] = (a["date"] + "T00:00:00+00:00") if (first_run and a["date"]) else stamp
+                # On a journal's first fetch nothing is "new", so date it by publication.
+                a["first_seen"] = (a["date"] + "T00:00:00+00:00") if (is_new_journal and a["date"]) else stamp
                 added += 1
             by_doi[a["doi"]] = a
         time.sleep(0.5)
