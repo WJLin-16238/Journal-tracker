@@ -20,6 +20,8 @@
     {"name": "Environmental Microbiology", "category": "微生物", "issn": ["1462-2920", "1462-2912"]},
     {"name": "npj Biofilms and Microbiomes", "category": "微生物", "issn": ["2055-5008"]},
 
+    {"name": "New Phytologist", "category": "植物", "issn": ["1469-8137", "0028-646X"]},
+
     {"name": "Pest Management Science", "category": "害蟲", "issn": ["1526-4998", "1526-498X"]},
     {"name": "Biological Control", "category": "害蟲", "issn": ["1049-9644", "1090-2112"]},
     {"name": "Annual Review of Entomology", "category": "害蟲", "issn": ["1545-4487", "0066-4170"]},
