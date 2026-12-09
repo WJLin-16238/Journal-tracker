@@ -19,6 +19,9 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(ROOT, "journals.json")
 DATA = os.path.join(ROOT, "docs", "data.json")
+# Bump when the way dates are worked out changes: the next run re-fetches the
+# full look-back window and re-dates articles that were back-filled.
+DATA_VERSION = 3
 
 API = os.environ.get("CROSSREF_API", "https://api.crossref.org")
 MAILTO = os.environ.get("CROSSREF_MAILTO", "")
@@ -56,9 +59,13 @@ def http_json(url, tries=3):
     raise last
 
 
-def date_from_parts(obj):
+def date_from_parts(obj, need_day=True):
+    """YYYY-MM-DD from a Crossref date. Month-only dates (common for Cell Press
+    and other issue-based journals) are rejected unless need_day is False."""
     try:
         p = obj["date-parts"][0]
+        if need_day and len(p) < 3:
+            return None
         y = p[0]
         m = p[1] if len(p) > 1 else 1
         d = p[2] if len(p) > 2 else 1
@@ -98,11 +105,16 @@ def to_article(item, journal):
     doi = item.get("DOI", "").lower()
     if not doi:
         return None
-    date = (
-        date_from_parts(item.get("published-online"))
-        or date_from_parts(item.get("published"))
-        or date_from_parts(item.get("created"))
-    )
+    # Some journals (e.g. Current Opinion in Insect Science) list a future
+    # issue date; skip any date later than tomorrow.
+    latest = (now_utc() + dt.timedelta(days=1)).date().isoformat()
+    candidates = [
+        date_from_parts(item.get("published-online")),
+        date_from_parts(item.get("published")),
+        date_from_parts(item.get("created")),
+        date_from_parts(item.get("published"), need_day=False),
+    ]
+    date = next((d for d in candidates if d and d <= latest), None)
     return {
         "doi": doi,
         "url": f"https://doi.org/{doi}",
@@ -162,6 +174,9 @@ def main():
 
     now = now_utc()
     first_run = not old.get("last_run")
+    rebuild = old.get("version", 1) < DATA_VERSION
+    if rebuild:
+        print("Data format changed: re-fetching the full look-back window.")
     if first_run:
         since_dt = now - dt.timedelta(days=cfg.get("lookback_days", 30))
     else:
@@ -178,14 +193,19 @@ def main():
     added = 0
     for j in cfg["journals"]:
         # A newly added journal gets the full look-back window.
-        is_new_journal = first_run or j["name"] not in known
+        is_new_journal = first_run or rebuild or j["name"] not in known
         arts, st = fetch_journal(j, full_since if is_new_journal else since)
         status[j["name"]] = st
         mark = "OK " if st["ok"] else "ERR"
         print(f"[{mark}] {j['name']}: {st.get('count', st.get('error'))}", flush=True)
         for a in arts:
             if a["doi"] in by_doi:
-                a["first_seen"] = by_doi[a["doi"]].get("first_seen", stamp)
+                old_seen = by_doi[a["doi"]].get("first_seen", stamp)
+                if rebuild and a["date"] and old_seen.endswith("T00:00:00+00:00"):
+                    old_seen = a["date"] + "T00:00:00+00:00"  # fix old back-filled date
+                if rebuild and old_seen > stamp:
+                    old_seen = (a["date"] + "T00:00:00+00:00") if a["date"] else stamp  # fix future dates
+                a["first_seen"] = old_seen
             else:
                 # On a journal's first fetch nothing is "new", so date it by publication.
                 a["first_seen"] = (a["date"] + "T00:00:00+00:00") if (is_new_journal and a["date"]) else stamp
@@ -198,6 +218,7 @@ def main():
     articles.sort(key=lambda a: (a.get("first_seen", ""), a.get("date") or ""), reverse=True)
 
     out = {
+        "version": DATA_VERSION,
         "last_run": stamp,
         "keywords": cfg.get("keywords", []),
         "categories": list(dict.fromkeys(j["category"] for j in cfg["journals"])),
