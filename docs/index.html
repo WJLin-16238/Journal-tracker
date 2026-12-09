@@ -107,7 +107,6 @@
     <div class="controls">
       <div class="chips" id="cats"></div>
       <div class="chips">
-        <button id="bioOnly" title="Nature、Science、PNAS 等綜合期刊只顯示生物相關文章">綜合期刊只看生物</button>
         <button id="onlyNew">只看未讀</button>
         <button id="onlyStar">★ 收藏</button>
       </div>
@@ -141,16 +140,16 @@
     </div>
 
     <h3>新增期刊</h3>
-    <p class="hint">輸入期刊名稱搜尋（例如 Journal of Applied Ecology），選好分類後：<br>「加到個人清單」＝只有你看得到，存在這台裝置，任何人都能用。<br>「加到共用清單」＝所有人都看得到，需要網站管理者的 GitHub 權杖（設定好才會出現這個按鈕）。</p>
+    <p class="hint">想追蹤清單以外的期刊？輸入期刊名稱或 ISSN 搜尋，選好分類後按「加入我的清單」。加入的期刊只會出現在你這台裝置的瀏覽器上，不會影響其他人。</p>
     <div class="searchrow"><input type="search" id="jq" placeholder="期刊名稱或 ISSN"><button id="jsearch">搜尋</button></div>
     <div id="jres"></div>
 
     <h3>我的期刊</h3>
-    <p class="hint">取消勾選＝只在這台裝置上隱藏（不影響別人）。共用清單的「✕ 刪除」需要 GitHub 權杖；個人期刊的「✕ 移除」直接生效。</p>
+    <p class="hint">取消勾選可以隱藏不想看的期刊，只會影響你自己的畫面。</p>
     <div id="jlist"></div>
 
-    <h3>GitHub 連線設定（管理者用）</h3>
-    <p class="hint">只有網站管理者需要設定。修改共用清單需要一組 GitHub 權杖（token），只要設定一次，會存在這台裝置的瀏覽器裡。建立方法請看 README 的「個人化設定」。</p>
+    <div id="adminBox" hidden>
+    <h3>GitHub 連線設定</h3>
     <div class="tokenbox">
       <input type="text" id="repo" placeholder="帳號/repo 名稱">
       <input type="password" id="token" placeholder="github_pat_…">
@@ -158,6 +157,7 @@
       <button id="clearToken">清除權杖</button>
     </div>
     <div class="msg" id="tokenMsg"></div>
+    </div>
   </div>
 </dialog>
 
@@ -173,7 +173,7 @@
     data: null, cat: store.get('cat', ''), onlyNew: false, onlyStar: false,
     onlyKw: store.get('onlyKw', false), shown: PAGE,
     lastRead: store.get('lastRead', null), stars: store.get('stars', {}),
-    hidden: store.get('hidden', {}), bioOnly: store.get('bioOnly', true), personal: store.get('personal', []), base: null
+    hidden: store.get('hidden', {}), personal: store.get('personal', []), base: null
   };
   var catColors = {};
 
@@ -204,6 +204,8 @@
   }
   /* 生物相關判斷：只套用在 BIO_CATS 分類（綜合期刊） */
   var BIO_CATS = ['綜合'];
+  // 這些綜合期刊本來就只刊生物，不套用篩選
+  var BIO_EXEMPT = ['Cell', 'Current Biology', 'eLife', 'PLOS Biology'];
   var BIO_TERMS = [
     'bio', 'cells?\\b', 'cellular', 'gene\\b', 'genes\\b', 'genet', 'genom', 'transcript', 'protein', 'peptide', 'enzym', 'rnas?\\b', 'dna\\b',
     'chromosom', 'epigen', 'crispr', 'mitochondri', 'ribosom', 'organoid', 'receptor', 'hormon', 'metabol', 'physiolog', 'embryo', 'stem cell',
@@ -224,7 +226,7 @@
     return a._bio;
   }
 
-  function isNew(a) { return !state.lastRead || a.first_seen > state.lastRead; }
+  function isNew(a) { return !state.lastRead || (a.first_seen > state.lastRead && a.first_seen <= isoNow()); }
 
   function filtered() {
     var q = $('q').value.trim().toLowerCase();
@@ -243,7 +245,7 @@
       var hay = (a.title + ' ' + a.authors + ' ' + a.abstract).toLowerCase();
       if (q && hay.indexOf(q) < 0) return false;
       if (state.onlyKw && kws.length && !kws.some(function (k) { return hay.indexOf(k) >= 0; })) return false;
-      if (state.bioOnly && !state.onlyStar && BIO_CATS.indexOf(a.category) >= 0 && !isBio(a)) { state.bioHidden++; return false; }
+      if (!state.onlyStar && BIO_CATS.indexOf(a.category) >= 0 && BIO_EXEMPT.indexOf(a.journal) < 0 && !isBio(a)) { state.bioHidden++; return false; }
       return true;
     });
   }
@@ -251,9 +253,7 @@
   function render() {
     var list = filtered();
     var kws = keywords();
-    var newCount = state.data.articles.filter(isNew).length;
-    $('count').textContent = '共 ' + list.length + ' 篇' + (newCount ? '　·　' + newCount + ' 篇未讀' : '') +
-      (state.bioHidden ? '　·　已濾掉 ' + state.bioHidden + ' 篇綜合期刊的非生物文章' : '');
+    $('count').textContent = '共 ' + list.length + ' 篇';
     if (!list.length) {
       $('list').innerHTML = '<div class="empty">這個條件下沒有文章。</div>';
       $('more').hidden = true; return;
@@ -343,8 +343,6 @@
       Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('on', x === b); });
       state.shown = PAGE; render();
     });
-    $('bioOnly').classList.toggle('on', state.bioOnly);
-    $('bioOnly').addEventListener('click', function () { state.bioOnly = !state.bioOnly; store.set('bioOnly', state.bioOnly); this.classList.toggle('on', state.bioOnly); state.shown = PAGE; render(); });
     $('onlyNew').addEventListener('click', function () { state.onlyNew = !state.onlyNew; this.classList.toggle('on', state.onlyNew); render(); });
     $('onlyStar').addEventListener('click', function () { state.onlyStar = !state.onlyStar; this.classList.toggle('on', state.onlyStar); render(); });
     $('onlyKw').addEventListener('click', function () { state.onlyKw = !state.onlyKw; store.set('onlyKw', state.onlyKw); this.classList.toggle('on', state.onlyKw); render(); });
@@ -422,17 +420,17 @@
           '<label><input type="checkbox" data-vis="' + esc(n) + '"' + (state.hidden[n] ? '' : ' checked') + '>' + esc(n) +
           (x.added ? ' <span class="tag">（待新增）</span>' : '') + '</label>' +
           (x.added ? '<button class="x" data-undoadd="' + esc(n) + '">取消</button>'
-                   : '<button class="x" data-rm="' + esc(n) + '">' + (rm ? '復原' : '✕ 刪除') + '</button>') +
+                   : (token() ? '<button class="x" data-rm="' + esc(n) + '">' + (rm ? '復原' : '✕ 刪除') + '</button>' : '')) +
           '</div>');
       });
     });
     var shared = {}; M.cfg.journals.forEach(function (j) { shared[j.name] = 1; });
-    html.push('<div class="cathead" style="margin-top:18px">個人期刊（只在這台裝置）</div>');
-    if (!state.personal.length) html.push('<p class="hint">還沒有。用上方搜尋，按「加到個人清單」。</p>');
+    html.push('<div class="cathead" style="margin-top:18px">我加的期刊</div>');
+    if (!state.personal.length) html.push('<p class="hint">還沒有。可以用上方的搜尋加入。</p>');
     state.personal.forEach(function (j) {
       var n = j.name;
       html.push('<div class="jrow"><label><input type="checkbox" data-vis="' + esc(n) + '"' + (state.hidden[n] ? '' : ' checked') + '>' + esc(n) +
-        ' <span class="tag">' + esc(j.category) + (shared[n] ? '・已在共用清單' : '') + '</span></label>' +
+        ' <span class="tag">' + esc(j.category) + (shared[n] ? '・已在網站清單中' : '') + '</span></label>' +
         '<button class="x" data-prm="' + esc(n) + '">✕ 移除</button></div>');
     });
     $('jlist').innerHTML = html.join('');
@@ -479,7 +477,7 @@
           '<div class="sub">' + esc(i.publisher || '') + ' · ISSN ' + esc(iss.join(', ')) + '</div></div>' +
           (dup ? '<span class="hint">已在清單中</span>'
                : '<input type="text" list="catlist" data-cat-for="' + k + '" placeholder="分類" value="' + esc(state.cat || allCats()[0] || '') + '" style="width:110px">' +
-                 '<button data-padd="' + k + '">加到個人清單</button>' +
+                 '<button data-padd="' + k + '">加入我的清單</button>' +
                  (token() ? '<button data-add="' + k + '">加到共用清單</button>' : '')) + '</div>';
       }).join('');
     }).catch(function () { $('jres').innerHTML = '<p class="hint err">搜尋失敗，請稍後再試。</p>'; });
@@ -517,6 +515,8 @@
   }
   function bindManage() {
     $('repo').value = repo(); $('token').value = token();
+    // 管理者設定只在網址加上 #admin 或已設定權杖時顯示
+    $('adminBox').hidden = !(token() || location.hash === '#admin');
     $('openManage').addEventListener('click', function () {
       $('manage').showModal(); $('jlist').innerHTML = '<p class="hint">載入中…</p>';
       loadCfg().then(renderJList);
@@ -553,7 +553,7 @@
       if (personal) { state.personal.push(j); store.set('personal', state.personal); }
       else M.adds.push(j);
       b.parentNode.innerHTML = '<div class="info">' + esc(item.title) + '</div><span class="hint">' +
-        (personal ? '已加到個人清單（' + esc(cat) + '），關閉面板後就會抓文章' : '已加入待新增（' + esc(cat) + '）') + '</span>';
+        (personal ? '已加入（' + esc(cat) + '），關閉這個視窗後就會載入文章' : '已加入待新增（' + esc(cat) + '）') + '</span>';
       renderJList();
     });
     $('save').addEventListener('click', save);
@@ -585,8 +585,8 @@
     if (limit && s.length > limit) s = s.slice(0, limit).replace(/\s+\S*$/, '') + '…';
     return s;
   }
-  function dateOf(o) {
-    try { var p = o['date-parts'][0]; return p[0] + '-' + String(p[1] || 1).padStart(2, '0') + '-' + String(p[2] || 1).padStart(2, '0'); }
+  function dateOf(o, anyPrecision) {
+    try { var p = o['date-parts'][0]; if (!anyPrecision && p.length < 3) return null; return p[0] + '-' + String(p[1] || 1).padStart(2, '0') + '-' + String(p[2] || 1).padStart(2, '0'); }
     catch (e) { return null; }
   }
   function toArticle(it, j) {
@@ -597,7 +597,9 @@
     return {
       doi: doi, url: 'https://doi.org/' + doi, title: title, journal: j.name, category: j.category,
       authors: names.length > 3 ? names.slice(0, 3).join(', ') + ' et al.' : names.join(', '),
-      date: (it['published-online'] && dateOf(it['published-online'])) || (it.published && dateOf(it.published)) || (it.created && dateOf(it.created)),
+      date: [it['published-online'] && dateOf(it['published-online']), it.published && dateOf(it.published),
+             it.created && dateOf(it.created), it.published && dateOf(it.published, true)]
+            .filter(function (d) { return d && d <= new Date(Date.now() + 86400e3).toISOString().slice(0, 10); })[0] || null,
       abstract: cleanText(it.abstract, 700), personal: true
     };
   }
