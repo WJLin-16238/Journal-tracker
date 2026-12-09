@@ -128,8 +128,10 @@ def to_article(item, journal):
 
 
 def fetch_journal(journal, since):
-    """Return (articles, status) for one journal, trying each ISSN in turn."""
-    errors = []
+    """Return (articles, status) for one journal. Every ISSN is queried and the
+    results merged, because Crossref often files a journal's articles under
+    only one of its ISSNs (and returns an empty list for the other)."""
+    errors, used, by_doi = [], [], {}
     for issn in journal["issn"]:
         params = {
             "filter": f"from-created-date:{since},type:journal-article",
@@ -158,9 +160,14 @@ def fetch_journal(journal, since):
         except Exception as e:
             errors.append(f"{issn}: {e}")
             continue
-        arts = [a for a in (to_article(i, journal) for i in items) if a]
-        return arts, {"ok": True, "issn": issn, "count": len(arts)}
-    return [], {"ok": False, "error": "; ".join(errors)}
+        used.append(issn)
+        for a in (to_article(i, journal) for i in items):
+            if a and a["doi"] not in by_doi:
+                by_doi[a["doi"]] = a
+    if not used:
+        return [], {"ok": False, "error": "; ".join(errors)}
+    arts = list(by_doi.values())
+    return arts, {"ok": True, "issn": ",".join(used), "count": len(arts)}
 
 
 def main():
