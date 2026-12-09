@@ -37,6 +37,7 @@
   button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   button:hover { border-color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chiprows { display: flex; flex-direction: column; gap: 6px; }
   .kw { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
   .kw input { flex: 1; }
   .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -122,7 +123,7 @@
       </select>
     </div>
     <div class="controls">
-      <div class="chips" id="cats" title="Topics match an article by its journal's field or by words in its title and abstract"></div>
+      <div class="chiprows" id="cats" title="Topics match an article by its journal's field or by words in its title and abstract"></div>
     </div>
     <div class="controls">
       <div class="kw">
@@ -183,7 +184,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var PAGE = 150;
   var state = {
-    data: null, topic: store.get('topic', ''),
+    data: null, topic: store.get('topic', ''), theme: store.get('theme', ''),
     onlyKw: store.get('onlyKw', false), shown: PAGE,
     lastRead: store.get('lastRead', null), stars: store.get('stars', {}),
     hidden: store.get('hidden', {}), personal: store.get('personal', []), base: null,
@@ -218,7 +219,7 @@
   /* 生物相關判斷：只套用在 BIO_CATS 分類（綜合期刊） */
   var BIO_CATS = ['綜合', 'General'];
   /* 分類在資料裡沿用原本的名稱，畫面上顯示英文 */
-  var CAT_LABEL = { '綜合': 'General', '微生物': 'Microbiology', '害蟲': 'Pests & Insects', '生態': 'Ecology' };
+  var CAT_LABEL = { '綜合': 'General', '微生物': 'Microbiology', '害蟲': 'Pests & Insects', '生態': 'Ecology', '植物': 'Plants' };
   function catLabel(c) { return CAT_LABEL[c] || c; }
   function catKey(label) {
     var low = label.toLowerCase();
@@ -279,16 +280,47 @@
      OR its title/abstract mentions the topic, so nothing from a field's own journals is lost. */
   var TOPICS = [
     { key: 'microbes', label: 'Microbes', cats: ['微生物', 'Microbiology'],
-      re: /\b(?:microb|bacteri|archae|virus|viral|viro|phage|fung|yeast|mycorrhiz|pathogen|biofilm|infect|parasit|antibiot|antimicrob|probiotic|gut flora|endophyt|symbiont)/i },
-    { key: 'pests', label: 'Pests & Insects', cats: ['害蟲', 'Pests & Insects'],
+      re: /\b(?:microb|bacteri|archae|virus|viral|viro|phage|pathogen|biofilm|infect|antibiot|antimicrob|probiotic|plasmid|prokaryot|cyanobacteri|endosymbiont|symbiont|wolbachia|fung|mycorrhiz|mycel|yeast|mycotoxin|oomycet|beauveria|metarhizium|fusarium|aspergillus)/i },
+    { key: 'plants', label: 'Plants', cats: ['植物', 'Plants'],
+      strip: /\b(?:power|treatment|nuclear|coal|gas|manufacturing|chemical|processing|desalination) plants?\b/gi,
+      re: /\b(?:plants?\b|plant-|crops?\b|cropping|leaf|root (?:system|growth|development|exud|nodul|hair|architect|microbio)|rhizosphere|seeds?\b|seedling|flower|pollen|photosynth|chloroplast|chlorophyll|stomat|xylem|phloem|shoot|cultivar|arabidopsis|rice\b|wheat|maize|barley|soybean|tomato|potato|tobacco|nicotiana|trees?\b|forest|grass|weed|herbaceous|phyto|botan|angiosperm|gymnosperm|orchid|moss|fern|vegetation|flora\b|agricultur|agronom)/i },
+    { key: 'animals', label: 'Animals', cats: [],
+      re: /\b(?:animals?\b|vertebrate|mammal|rodent|mouse\b|mice\b|rats?\b|primate|monkey|macaque|apes?\b|chimpanzee|orangutan|gorilla|birds?\b|avian|songbird|chicken|fish|zebrafish|cichlid|salmon|shark|amphibian|frog|tadpole|salamander|reptil|lizard|snake|turtle|crocodil|whale|dolphin|bats?\b|elephant|deer|wol(?:f|ves)|bears?\b|tiger|leopard|livestock|cattle|cows?\b|pigs?\b|sheep|goat|horse|dogs?\b|cats?\b|wildlife|fauna|predator)/i },
+    { key: 'pests', label: 'Insects & Pests', cats: ['害蟲', 'Pests & Insects'],
       re: /\b(?:insect|entomo|pests?\b|pesticid|insecticid|biocontrol|biological control|parasitoid|aphid|mosquito|beetle|weevil|moth|butterfl|lepidopt|caterpillar|bees?\b|bumblebee|wasp|ants?\b|termite|locust|grasshopper|fly\b|flies\b|drosophila|larva|pollinat|whitefl|thrips|planthopper|leafhopper|psyllid|mites?\b|ticks?\b|nematode|arthropod|invertebrate|hemipter|coleopter|dipter|hymenopter)/i },
-    { key: 'ecology', label: 'Ecology', cats: ['生態', 'Ecology'],
-      re: /\b(?:ecolog|ecosystem|biodivers|species|habitat|(?:microbial|plant|animal|ecological|species) communit|communit(?:y|ies) (?:assembly|structure|composition)|population (?:dynamic|declin|genetic|growth|size)|climate change|global change|conservation|extinct|invasi|forest|grassland|wetland|marine|ocean|coral|reef|freshwater|lake|river|soil|predat|prey\b|food web|symbio|evolution|evolv|phylogen|biogeograph|landscape|wildlife|environmental dna|edna\b|niche|dispersal|migrat)/i }
   ];
+  /* Disciplines (second row). Ecology also includes every journal in the ecology category;
+     the others match words in the title or abstract. Can be combined with an organism above. */
+  var THEMES = [
+    { key: 'ecology', label: 'Ecology', strict: true, cats: ['生態', 'Ecology'],
+      re: /\b(?:ecolog|ecosystem|communit|population (?:dynamic|ecolog|growth|size|declin|viabilit)|demograph|predat|prey\b|herbivor|competit|mutualis|facilitat|food webs?|trophic|species interaction|coexist|niche|dispersal|foraging|habitat|biodivers|species richness|conservation|extinct|invasi|restoration|fragmentation|global change|climate|warming|drought|biogeochem|carbon (?:cycl|sequest|stor|flux)|nitrogen (?:cycl|deposition)|nutrient cycl|decomposition|phenolog|range shift|landscape ecolog|biogeograph|environmental dna|edna\b)/i },
+    { key: 'evolution', label: 'Evolutionary Biology', strict: true, cats: [],
+      re: /\b(?:evolution|evolv|adaptat|adaptive (?:evolution|radiation|divergence|trait)|natural selection|sexual selection|selection (?:pressure|on)|phylogen|speciation|hybridi|introgress|population genetic|gene flow|local adaptation|diversification|ancestral|ancestor|convergen|coevolution|macroevolution|microevolution|lineage|divergen|fossil|heritab|domestication)/i },
+    { key: 'molecular', label: 'Molecular Biology', strict: true, cats: [],
+      re: /\b(?:molecular|genes?\b|gene expression|transcript|rnas?\b|mrna|microrna|small rna|dna\b|protein|enzym|receptor|kinase|signall?ing (?:pathway|cascade)|transcription factor|crispr|knockout|knockdown|mutant|epigen|methylation|chromatin|histone|genom|proteom|metabolom|single.cell|cells?\b|cellular|mitochondri|chloroplast|organelle|cryo.?em|structural basis|structure of)/i },
+    { key: 'physiology', label: 'Physiology', strict: true, cats: [],
+      re: /\b(?:physiolog|metabol|hormon|endocrin|glucocorticoid|corticosterone|thermal (?:tolerance|performance|limit)|heat tolerance|cold tolerance|thermoregulat|osmoregulat|respirat|photosynth|immun|nutrition|digest|growth rate|body size|reproduct|fecundity|ageing|aging|senescen|stress response|oxidative stress|neural|neuron|brain|sensory|olfact|vision|hearing|locomot|muscle|circadian|toxicity|detoxif)/i },
+    { key: 'behaviour', label: 'Behaviour', strict: true, cats: [],
+      re: /\b(?:behaviou?r|cognit|learning|social|mating|courtship|mate choice|foraging|aggressi|cooperat|communicat|vocal|song|signall?ing behaviou?r|personalit|parental care|navigation|migrat|predator avoidance|anti.predator|play\b|dominance)/i }
+  ];
+  var ALL_TOPICS = TOPICS.concat(THEMES);
   function inTopic(a, t) {
     if (t.cats.indexOf(a.category) >= 0) return true;
     var k = '_t_' + t.key;
-    if (a[k] === undefined) a[k] = t.re.test((a.title || '') + ' ' + (a.abstract || ''));
+    if (a[k] === undefined) {
+      if (t.strict) {
+        // disciplines: the title mentions it, or the abstract uses at least two different terms
+        if (t.re.test(a.title || '')) a[k] = true;
+        else {
+          var hits = ((a.abstract || '').match(new RegExp(t.re.source, 'gi')) || []).map(function (x) { return x.toLowerCase(); });
+          a[k] = new Set(hits).size >= 2;
+        }
+      } else {
+        var txt = (a.title || '') + ' ' + (a.abstract || '');
+        if (t.strip) txt = txt.replace(t.strip, ' ');
+        a[k] = t.re.test(txt);
+      }
+    }
     return a[k];
   }
 
@@ -303,7 +335,7 @@
     'Global Change Biology': 'GCB', 'Ecological Monographs': 'Ecol Monogr', 'Journal of Ecology': 'J Ecol',
     'Journal of Animal Ecology': 'J Anim Ecol', 'Functional Ecology': 'Funct Ecol', 'Molecular Ecology': 'Mol Ecol',
     'Methods in Ecology and Evolution': 'Methods Ecol Evol', 'Proceedings of the Royal Society B': 'Proc R Soc B',
-    'Environmental DNA': 'eDNA', 'Journal of Invertebrate Pathology': 'J Invertebr Pathol', 'Journal of Applied Ecology': 'J Appl Ecol'
+    'Environmental DNA': 'eDNA', 'Journal of Invertebrate Pathology': 'J Invertebr Pathol', 'Journal of Applied Ecology': 'J Appl Ecol', 'New Phytologist': 'New Phytol'
   };
   function abbr(name) { return ABBR[name] || name; }
 
@@ -323,6 +355,10 @@
       if (state.topic) {
         var tp = TOPICS.find(function (t) { return t.key === state.topic; });
         if (tp && !inTopic(a, tp)) return false;
+      }
+      if (state.theme) {
+        var th = THEMES.find(function (t) { return t.key === state.theme; });
+        if (th && !inTopic(a, th)) return false;
       }
       if (j && a.journal !== j) return false;
       var hay = (a.title + ' ' + a.authors + ' ' + a.abstract).toLowerCase();
@@ -365,7 +401,7 @@
     });
     // "All" in Research: show only which journals updated each day; click one to see its papers.
     // (Searching, a keyword filter or a topic switches back to the article list.)
-    var overview = state.view === 'research' && !state.topic && !sel && !$('q').value.trim() &&
+    var overview = state.view === 'research' && !state.topic && !state.theme && !sel && !$('q').value.trim() &&
       !(state.onlyKw && kws.length);
     if (overview) {
       var days = Object.keys(perDay), nj = {};
@@ -414,10 +450,17 @@
   function buildCats() {
     var d = state.data, palette = ['--c1', '--c2', '--c3', '--c4', '--c5'];
     d.categories.forEach(function (c, i) { catColors[c] = 'var(' + palette[i % palette.length] + ')'; });
-    var chips = [{ key: '', label: 'All' }].concat(TOPICS);
-    $('cats').innerHTML = chips.map(function (t) {
-      return '<button data-topic="' + t.key + '" class="' + (state.topic === t.key ? 'on' : '') + '">' + esc(t.label) + '</button>';
-    }).join('');
+    if (state.topic && !TOPICS.some(function (t) { return t.key === state.topic; })) state.topic = '';
+    if (state.theme && !THEMES.some(function (t) { return t.key === state.theme; })) state.theme = '';
+    var row = function (list, kind, cur) {
+      return list.map(function (t) {
+        return '<button data-' + kind + '="' + t.key + '" class="' + (cur === t.key ? 'on' : '') + '">' + esc(t.label) + '</button>';
+      }).join('');
+    };
+    $('cats').innerHTML =
+      '<div class="chips"><button data-all="1" class="' + (!state.topic && !state.theme ? 'on' : '') + '">All</button>' +
+      row(TOPICS, 'topic', state.topic) + '</div>' +
+      '<div class="chips">' + row(THEMES, 'theme', state.theme) + '</div>';
   }
 
   function rebuild() {
@@ -501,9 +544,11 @@
     $('kw').addEventListener('input', function () { store.set('kw', $('kw').value); render(); });
     $('cats').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      state.topic = b.dataset.topic; store.set('topic', state.topic);
-      Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('on', x === b); });
-      state.shown = PAGE; render();
+      if (b.dataset.all) { state.topic = ''; state.theme = ''; }
+      else if (b.dataset.topic !== undefined) state.topic = state.topic === b.dataset.topic ? '' : b.dataset.topic;
+      else if (b.dataset.theme !== undefined) state.theme = state.theme === b.dataset.theme ? '' : b.dataset.theme;
+      store.set('topic', state.topic); store.set('theme', state.theme);
+      buildCats(); state.shown = PAGE; render();
     });
     Array.prototype.forEach.call($('tabs').children, function (b) { b.classList.toggle('on', b.dataset.view === state.view); });
     $('tabs').addEventListener('click', function (e) {
