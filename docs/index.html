@@ -41,6 +41,11 @@
   .kw input { flex: 1; }
   .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   h2.day { font-size: 14px; color: var(--muted); font-weight: 600; margin: 22px 0 2px; }
+  .jgrid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+  .jchip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; font-size: 14px;
+    background: var(--card); border: 1px solid var(--line); }
+  .jchip:hover { border-color: var(--accent); color: var(--accent); }
+  .jchip .n { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--bg); border-radius: 999px; padding: 1px 8px; }
   .daysum { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; line-height: 1.8; }
   .daysum button { border: none; background: none; padding: 0; font-size: 12.5px; color: var(--accent); }
   .daysum button:hover { text-decoration: underline; }
@@ -358,6 +363,24 @@
       var dk = fmtDay(a.first_seen), m = perDay[dk] || (perDay[dk] = {});
       m[a.journal] = (m[a.journal] || 0) + 1;
     });
+    // "All" in Research: show only which journals updated each day; click one to see its papers.
+    // (Searching, a keyword filter or a topic switches back to the article list.)
+    var overview = state.view === 'research' && !state.topic && !sel && !$('q').value.trim() &&
+      !(state.onlyKw && kws.length);
+    if (overview) {
+      var days = Object.keys(perDay), nj = {};
+      list.forEach(function (a) { nj[a.journal] = 1; });
+      $('count').textContent = list.length + ' articles from ' + Object.keys(nj).length + ' journals';
+      $('list').innerHTML = days.map(function (day) {
+        var m = perDay[day];
+        return '<h2 class="day">' + day + '</h2><div class="jgrid">' +
+          Object.keys(m).sort(function (x, y) { return m[y] - m[x] || x.localeCompare(y); }).map(function (j) {
+            return '<button class="jchip" data-jump="' + esc(j) + '"><span>' + esc(j) + '</span><span class="n">' + m[j] + '</span></button>';
+          }).join('') + '</div>';
+      }).join('');
+      $('more').hidden = true;
+      return;
+    }
     var html = [], lastDay = '';
     list.slice(0, state.shown).forEach(function (a) {
       var day = fmtDay(a.first_seen);
