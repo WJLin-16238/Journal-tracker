@@ -40,7 +40,10 @@
   .kw { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
   .kw input { flex: 1; }
   .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  h2.day { font-size: 14px; color: var(--muted); font-weight: 600; margin: 22px 0 8px; }
+  h2.day { font-size: 14px; color: var(--muted); font-weight: 600; margin: 22px 0 2px; }
+  .daysum { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; line-height: 1.8; }
+  .daysum button { border: none; background: none; padding: 0; font-size: 12.5px; color: var(--accent); }
+  .daysum button:hover { text-decoration: underline; }
   .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
   .item.isnew { border-left: 3px solid var(--new); }
   .row1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
@@ -56,12 +59,6 @@
   summary { color: var(--accent); cursor: pointer; font-size: 13px; }
   mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
   @media (prefers-color-scheme: dark) { mark { background: #6b5800; } }
-  .acts { display: flex; gap: 14px; align-items: baseline; margin-top: 4px; }
-  .acts details { margin-top: 0; flex: 1; }
-  .trbtn { border: none; background: none; padding: 0; color: var(--accent); font-size: 13px; cursor: pointer; white-space: nowrap; }
-  .zh { margin-top: 6px; padding: 8px 10px; background: var(--bg); border-radius: 8px; font-size: 14px; line-height: 1.65; }
-  .zh .zt { font-weight: 600; margin-bottom: 2px; }
-  .zh .note { color: var(--muted); font-size: 12px; margin-top: 4px; }
   .more { display: block; margin: 16px auto 40px; }
   footer { color: var(--muted); font-size: 12px; padding: 20px 0 40px; border-top: 1px solid var(--line); margin-top: 20px; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
@@ -290,6 +287,21 @@
     return a[k];
   }
 
+  /* Short journal names for the per-day summary line */
+  var ABBR = {
+    'Nature Communications': 'Nat Commun', 'Science Advances': 'Sci Adv', 'Current Biology': 'Curr Biol', 'PLOS Biology': 'PLoS Biol',
+    'Nature Microbiology': 'Nat Microbiol', 'The ISME Journal': 'ISME J', 'PLOS Pathogens': 'PLoS Pathog',
+    'Environmental Microbiology': 'Environ Microbiol', 'npj Biofilms and Microbiomes': 'npj Biofilms Microbiomes',
+    'Pest Management Science': 'Pest Manag Sci', 'Biological Control': 'Biol Control', 'Annual Review of Entomology': 'Annu Rev Entomol',
+    'Journal of Pest Science': 'J Pest Sci', 'Entomologia Generalis': 'Entomol Gen', 'Current Opinion in Insect Science': 'Curr Opin Insect Sci',
+    'Nature Ecology & Evolution': 'Nat Ecol Evol', 'Ecology Letters': 'Ecol Lett', 'Trends in Ecology & Evolution': 'TREE',
+    'Global Change Biology': 'GCB', 'Ecological Monographs': 'Ecol Monogr', 'Journal of Ecology': 'J Ecol',
+    'Journal of Animal Ecology': 'J Anim Ecol', 'Functional Ecology': 'Funct Ecol', 'Molecular Ecology': 'Mol Ecol',
+    'Methods in Ecology and Evolution': 'Methods Ecol Evol', 'Proceedings of the Royal Society B': 'Proc R Soc B',
+    'Environmental DNA': 'eDNA', 'Journal of Invertebrate Pathology': 'J Invertebr Pathol', 'Journal of Applied Ecology': 'J Appl Ecol'
+  };
+  function abbr(name) { return ABBR[name] || name; }
+
   function isNew(a) { return !state.lastRead || (a.first_seen > state.lastRead && a.first_seen <= isoNow()); }
 
   function filtered(anyJournal) {
@@ -336,10 +348,25 @@
       $('list').innerHTML = (state.view === 'saved' ? '<div class="empty">No saved articles yet. Click ☆ on an article to save it.</div>' : '<div class="empty">No articles match these filters.</div>');
       $('more').hidden = true; return;
     }
+    // per-day count of articles by journal, over the whole filtered list
+    var perDay = {};
+    list.forEach(function (a) {
+      var dk = fmtDay(a.first_seen), m = perDay[dk] || (perDay[dk] = {});
+      m[a.journal] = (m[a.journal] || 0) + 1;
+    });
     var html = [], lastDay = '';
     list.slice(0, state.shown).forEach(function (a) {
       var day = fmtDay(a.first_seen);
-      if (day !== lastDay) { html.push('<h2 class="day">' + day + '</h2>'); lastDay = day; }
+      if (day !== lastDay) {
+        html.push('<h2 class="day">' + day + '</h2>');
+        if (!sel) {
+          var m = perDay[day];
+          html.push('<div class="daysum">' + Object.keys(m).sort(function (x, y) { return m[y] - m[x] || abbr(x).localeCompare(abbr(y)); })
+            .map(function (j) { return '<button data-jump="' + esc(j) + '" title="' + esc(j) + '">' + esc(abbr(j)) + ' (' + m[j] + ')</button>'; })
+            .join(' · ') + '</div>');
+        }
+        lastDay = day;
+      }
       var nw = isNew(a);
       html.push(
         '<article class="item' + (nw ? ' isnew' : '') + '">' +
@@ -350,10 +377,7 @@
         '<button class="star' + (state.stars[a.doi] ? ' on' : '') + '" data-doi="' + esc(a.doi) + '" title="Save">' + (state.stars[a.doi] ? '★' : '☆') + '</button></div>' +
         '<a class="title" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + highlight(a.title, kws) + '</a>' +
         (a.authors ? '<div class="authors">' + esc(a.authors) + '</div>' : '') +
-        '<div class="acts">' +
-        (a.abstract ? '<details><summary>Abstract</summary>' + highlight(a.abstract, kws) + '</details>' : '<span style="flex:1"></span>') +
-        '<button class="trbtn" data-tr="' + esc(a.doi) + '" title="Translate to Traditional Chinese">Translate</button></div>' +
-        '<div class="zh" data-zh="' + esc(a.doi) + '"' + (a._zh ? '' : ' hidden') + '>' + (a._zh || '') + '</div>' +
+        (a.abstract ? '<details><summary>Abstract</summary>' + highlight(a.abstract, kws) + '</details>' : '') +
         '</article>');
     });
     $('list').innerHTML = html.join('');
@@ -448,8 +472,8 @@
     $('more').addEventListener('click', function () { state.shown += PAGE; render(); });
     bindManage();
     $('list').addEventListener('click', function (e) {
-      var t = e.target.closest('.trbtn');
-      if (t) { translate(t.dataset.tr, t); return; }
+      var jb = e.target.closest('[data-jump]');
+      if (jb) { $('journal').value = jb.dataset.jump; state.shown = PAGE; render(); window.scrollTo(0, 0); return; }
       var b = e.target.closest('.star'); if (!b) return;
       var doi = b.dataset.doi;
       if (state.stars[doi]) delete state.stars[doi];
@@ -459,44 +483,6 @@
       }
       store.set('stars', state.stars); render();
     });
-  }
-
-  /* ---------- Translation: Chrome's built-in on-device translator, else Google Translate ---------- */
-  var translatorP = null;
-  function getTranslator() {
-    if (!('Translator' in self)) return Promise.resolve(null);
-    if (translatorP) return translatorP;
-    var opts = { sourceLanguage: 'en', targetLanguage: 'zh-Hant' };
-    // Only use the built-in translator when its language model is already on the device;
-    // otherwise fall back to Google Translate instead of waiting for a download.
-    translatorP = Translator.availability(opts).then(function (av) {
-      if (av !== 'available') { translatorP = null; return null; }
-      return Promise.race([
-        Translator.create(opts),
-        new Promise(function (res) { setTimeout(function () { res(null); }, 4000); })
-      ]);
-    }).catch(function () { translatorP = null; return null; });
-    var p = translatorP;
-    return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(null); }, 2500); })]);
-  }
-  function googleTranslate(a) {
-    var text = a.title + (a.abstract ? '\n\n' + a.abstract : '');
-    window.open('https://translate.google.com/?sl=en&tl=zh-TW&op=translate&text=' + encodeURIComponent(text), '_blank', 'noopener');
-  }
-  function translate(doi, btn) {
-    var a = state.data.articles.find(function (x) { return x.doi === doi; }); if (!a) return;
-    var box = document.querySelector('[data-zh="' + CSS.escape(doi) + '"]');
-    if (a._zh) { box.hidden = !box.hidden; return; }
-    if (!('Translator' in self)) { googleTranslate(a); return; }
-    btn.textContent = 'Translating…';
-    getTranslator().then(function (tr) {
-      if (!tr) { btn.textContent = 'Translate'; googleTranslate(a); return; }
-      return Promise.all([tr.translate(a.title), a.abstract ? tr.translate(a.abstract) : '']).then(function (r) {
-        a._zh = '<div class="zt">' + esc(r[0]) + '</div>' + (r[1] ? '<div>' + esc(r[1]) + '</div>' : '') +
-          '<div class="note">Machine translation</div>';
-        box.innerHTML = a._zh; box.hidden = false; btn.textContent = 'Translate';
-      });
-    }).catch(function () { btn.textContent = 'Translate'; googleTranslate(a); });
   }
 
   /* ---------- 管理期刊 ---------- */
@@ -810,7 +796,7 @@
       state.base.articles.forEach(function (a) {
         if (a.abs_more && full[a.doi]) {
           a.abstract = full[a.doi]; a.abs_more = false;
-          delete a._bio; delete a._broad; delete a._zh;
+          delete a._bio; delete a._broad;
           Object.keys(a).forEach(function (k) { if (k.indexOf('_t_') === 0) delete a[k]; });
         }
       });
