@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>期刊新文章追蹤</title>
+<title>Journal Tracker</title>
 <style>
   :root {
     --bg: #f7f6f3; --card: #fff; --text: #1f1f1d; --muted: #6b6a66; --line: #e4e2dc;
@@ -23,6 +23,10 @@
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 6px; flex-wrap: wrap; }
   h1 { font-size: 20px; margin: 0; font-weight: 600; }
   .meta { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 2px 0 8px; }
+  .tabs button { border: none; border-radius: 0; background: none; padding: 8px 2px; font-size: 15px; color: var(--muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--text); font-weight: 600; background: none; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 12px; align-items: center; }
   input[type=search], input[type=text], select {
     font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
@@ -52,6 +56,12 @@
   summary { color: var(--accent); cursor: pointer; font-size: 13px; }
   mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
   @media (prefers-color-scheme: dark) { mark { background: #6b5800; } }
+  .acts { display: flex; gap: 14px; align-items: baseline; margin-top: 4px; }
+  .acts details { margin-top: 0; flex: 1; }
+  .trbtn { border: none; background: none; padding: 0; color: var(--accent); font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .zh { margin-top: 6px; padding: 8px 10px; background: var(--bg); border-radius: 8px; font-size: 14px; line-height: 1.65; }
+  .zh .zt { font-weight: 600; margin-bottom: 2px; }
+  .zh .note { color: var(--muted); font-size: 12px; margin-top: 4px; }
   .more { display: block; margin: 16px auto 40px; }
   footer { color: var(--muted); font-size: 12px; padding: 20px 0 40px; border-top: 1px solid var(--line); margin-top: 20px; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
@@ -90,71 +100,72 @@
 <header>
   <div class="wrap">
     <div class="top">
-      <h1>期刊新文章追蹤</h1>
-      <span class="meta"><span id="updated">載入中…</span> <button id="openManage">⚙ 管理期刊</button></span>
+      <h1>Journal Tracker</h1>
+      <span class="meta"><span id="updated">Loading…</span> <button id="openManage">⚙ Manage journals</button></span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-view="research">Research</button>
+      <button data-view="news">News &amp; Comment</button>
+      <button data-view="saved">★ Saved</button>
     </div>
     <div class="controls">
-      <input type="search" id="q" placeholder="搜尋標題、作者、摘要">
-      <select id="journal"><option value="">全部期刊</option></select>
+      <input type="search" id="q" placeholder="Search titles, authors, abstracts">
+      <select id="journal"><option value="">All journals</option></select>
       <select id="range">
-        <option value="1">最近 1 天</option>
-        <option value="3">最近 3 天</option>
-        <option value="7" selected>最近 7 天</option>
-        <option value="30">最近 30 天</option>
-        <option value="9999">全部</option>
+        <option value="1">Last 24 hours</option>
+        <option value="3">Last 3 days</option>
+        <option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="9999">All time</option>
       </select>
     </div>
     <div class="controls">
-      <div class="chips" id="cats"></div>
-      <div class="chips">
-        <button id="onlyNew">只看未讀</button>
-        <button id="onlyStar">★ 收藏</button>
-      </div>
+      <div class="chips" id="cats" title="Topics match an article by its journal's field or by words in its title and abstract"></div>
     </div>
     <div class="controls">
       <div class="kw">
-        <input type="text" id="kw" placeholder="關鍵字（用逗號分隔），例如 insecticide, microbiome, biocontrol">
-        <button id="onlyKw">只看符合</button>
+        <input type="text" id="kw" placeholder="Keywords, comma-separated (e.g. insecticide, microbiome, biocontrol)">
+        <button id="onlyKw">Matches only</button>
       </div>
     </div>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="summary"><span id="count"></span><button id="markRead">全部標為已讀</button></div>
+  <div class="summary"><span id="count"></span><button id="markRead">Mark all as read</button></div>
   <div id="list"></div>
-  <button class="more" id="more" hidden>顯示更多</button>
+  <button class="more" id="more" hidden>Show more</button>
   <footer id="foot"></footer>
 </main>
 
 <dialog id="manage">
-  <div class="dhead"><h2>管理期刊</h2><button id="closeManage">關閉</button></div>
+  <div class="dhead"><h2>Manage journals</h2><button id="closeManage">Close</button></div>
   <div class="dbody">
     <div class="pending" id="pending" hidden>
       <div id="pendingText"></div>
       <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="primary" id="save">儲存到 GitHub 並更新</button>
-        <button id="discard">放棄變更</button>
+        <button class="primary" id="save">Save to GitHub and update</button>
+        <button id="discard">Discard changes</button>
       </div>
       <div class="msg" id="saveMsg"></div>
     </div>
 
-    <h3>新增期刊</h3>
-    <p class="hint">想追蹤清單以外的期刊？輸入期刊名稱或 ISSN 搜尋，選好分類後按「加入我的清單」。加入的期刊只會出現在你這台裝置的瀏覽器上，不會影響其他人。</p>
-    <div class="searchrow"><input type="search" id="jq" placeholder="期刊名稱或 ISSN"><button id="jsearch">搜尋</button></div>
+    <h3>Add a journal</h3>
+    <p class="hint">Want to follow a journal that isn't listed? Search by name or ISSN, choose a category, then click “Add to my list”. Journals you add appear only in this browser on this device and don't affect anyone else.</p>
+    <div class="searchrow"><input type="search" id="jq" placeholder="Journal name or ISSN"><button id="jsearch">Search</button></div>
     <div id="jres"></div>
 
-    <h3>我的期刊</h3>
-    <p class="hint">取消勾選可以隱藏不想看的期刊，只會影響你自己的畫面。</p>
+    <h3>Journals</h3>
+    <p class="hint">Untick a journal to hide it. This only changes what you see.</p>
     <div id="jlist"></div>
 
     <div id="adminBox" hidden>
-    <h3>GitHub 連線設定</h3>
+    <h3>GitHub connection</h3>
     <div class="tokenbox">
-      <input type="text" id="repo" placeholder="帳號/repo 名稱">
+      <input type="text" id="repo" placeholder="owner/repo">
       <input type="password" id="token" placeholder="github_pat_…">
-      <button id="saveToken">儲存設定</button>
-      <button id="clearToken">清除權杖</button>
+      <button id="saveToken">Save</button>
+      <button id="clearToken">Clear token</button>
     </div>
     <div class="msg" id="tokenMsg"></div>
     </div>
@@ -170,10 +181,11 @@
   var $ = function (id) { return document.getElementById(id); };
   var PAGE = 150;
   var state = {
-    data: null, cat: store.get('cat', ''), onlyNew: false, onlyStar: false,
+    data: null, topic: store.get('topic', ''),
     onlyKw: store.get('onlyKw', false), shown: PAGE,
     lastRead: store.get('lastRead', null), stars: store.get('stars', {}),
-    hidden: store.get('hidden', {}), personal: store.get('personal', []), base: null
+    hidden: store.get('hidden', {}), personal: store.get('personal', []), base: null,
+    view: store.get('view', 'research')
   };
   var catColors = {};
 
@@ -196,14 +208,21 @@
     var today = new Date(); today.setHours(0, 0, 0, 0);
     var day = new Date(d); day.setHours(0, 0, 0, 0);
     var diff = Math.round((today - day) / 86400000);
-    var w = '日一二三四五六'[d.getDay()];
-    var s = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日（週' + w + '）';
-    if (diff === 0) return '今天 · ' + s;
-    if (diff === 1) return '昨天 · ' + s;
-    return d.getFullYear() + ' 年 ' + s;
+    var s = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    if (diff === 0) return 'Today · ' + s;
+    if (diff === 1) return 'Yesterday · ' + s;
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   }
   /* 生物相關判斷：只套用在 BIO_CATS 分類（綜合期刊） */
-  var BIO_CATS = ['綜合'];
+  var BIO_CATS = ['綜合', 'General'];
+  /* 分類在資料裡沿用原本的名稱，畫面上顯示英文 */
+  var CAT_LABEL = { '綜合': 'General', '微生物': 'Microbiology', '害蟲': 'Pests & Insects', '生態': 'Ecology' };
+  function catLabel(c) { return CAT_LABEL[c] || c; }
+  function catKey(label) {
+    var low = label.toLowerCase();
+    for (var k in CAT_LABEL) if (CAT_LABEL[k].toLowerCase() === low || k === label) return k;
+    return label;
+  }
   // 這些綜合期刊本來就只刊生物，不套用篩選
   var BIO_EXEMPT = ['Cell', 'Current Biology', 'eLife', 'PLOS Biology'];
   var BIO_TERMS = [
@@ -217,13 +236,58 @@
     'arabidopsis', 'rice\\b', 'wheat', 'maize', 'animal', 'mammal', 'bird', 'avian', 'fish', 'amphibian', 'frog', 'reptil', 'lizard', 'snake',
     'turtle', 'mouse\\b', 'mice\\b', 'rats?\\b', 'primate', 'monkey', 'zebrafish', 'neuron', 'brain', 'species', 'speciation', 'ecolog',
     'ecosystem', 'biodivers', 'evolution', 'evolv', 'phylogen', 'habitat', 'predat', 'prey\\b', 'symbio', 'gut\\b', 'soils?\\b', 'coral',
-    'plankton', 'alga', 'diatom', 'extinct', 'invasive species', 'conservation biolog', 'tissue', 'organs?\\b', 'organism', 'fossil', 'dinosaur'
+    'plankton', 'alga', 'diatom', 'extinct', 'invasive species', 'conservation biolog', 'tissue', 'organs?\\b', 'organism', 'fossil', 'dinosaur',
+    'ebola', 'hiv\\b', 'dengue', 'mussel', 'oyster', 'whale', 'shark', 'bats?\\b', 'wol(?:f|ves)', 'bears?\\b', 'elephant', 'leopard', 'tiger',
+    'cats?\\b', 'dogs?\\b', 'horse', 'cattle', 'livestock', 'wildlife', 'orangutan', 'chimpanzee', 'gorilla', 'apes?\\b', 'amoeba', 'muscle',
+    'vegetation', 'green(?:ing|ness)', 'clinical', 'patients?', 'medic', 'pharma', 'drugs?\\b', 'therap', 'nutrition', 'food\\b'
   ];
   var BIO_RE = new RegExp('\\b(?:' + BIO_TERMS.join('|') + ')', 'i');
   var NOT_BIO = /\b(?:solar|fuel|unit|battery|perovskite|electrochemical|photovoltaic|memory|flow|load) cells?\b/gi;
   function isBio(a) {
     if (a._bio === undefined) a._bio = BIO_RE.test(((a.title || '') + ' ' + (a.abstract || '')).replace(NOT_BIO, ' '));
     return a._bio;
+  }
+
+  /* 新聞與評論：Nature 系列用 DOI 判斷（d41586- 等），其他綜合期刊 1–2 位作者的短文多半是觀點、社論、投書 */
+  var FEW_AUTHOR_NEWS = ['Science', 'PNAS', 'Cell', 'Current Biology', 'PLOS Biology'];
+  function articleKind(doi, nAuthors, journal) {
+    if (/^10\.1038\/d4\d{4}-/.test(doi)) return 'news';
+    if (nAuthors === 0) return 'news';
+    if (FEW_AUTHOR_NEWS.indexOf(journal) >= 0 && nAuthors <= 2) return 'news';
+    return 'research';
+  }
+  function kindOf(a) { return a.kind || (/^10\.1038\/d4\d{4}-/.test(a.doi) ? 'news' : 'research'); }
+  /* 新聞與評論裡，除了生物相關，也保留研究職涯、學術環境、身心健康等廣泛議題 */
+  var BROAD_TERMS = [
+    'careers?', 'phd', 'ph\\.d', 'doctoral', 'postdoc', 'graduate', 'students?', 'mentor', 'supervis', 'early-career', 'faculty',
+    'tenure', 'professor', 'academi', 'universit', 'labs?\\b', 'laborator', 'researchers?', 'scientists?', 'science\\b',
+    'research (?:culture|community|funding|integrity|assessment|careers?)', 'funding', 'funders?', 'grants?', 'budget', 'nih\\b',
+    'nsf\\b', 'peer review', 'publish', 'journals?\\b', 'preprint', 'open access', 'open science', 'reproducib', 'integrity',
+    'misconduct', 'fraud', 'retract', 'health', 'mental', 'well-?being', 'burnout', 'stress', 'anxiety', 'depress', 'work.life',
+    'harass', 'bully', 'divers', 'equity', 'inclusi', 'gender', 'women', 'parent', 'salar', 'pay\\b', 'jobs?\\b', 'hiring',
+    'workforce', 'workers?', 'layoff', 'visa', 'immigra', 'conference', 'collaborat', 'nature.s 10', 'people who'
+  ];
+  var BROAD_RE = new RegExp('\\b(?:' + BROAD_TERMS.join('|') + ')', 'i');
+  function isBroad(a) {
+    if (a._broad === undefined) a._broad = BROAD_RE.test((a.title || '') + ' ' + (a.abstract || ''));
+    return a._broad;
+  }
+
+  /* Topic chips: an article is in a topic if its journal belongs to that field
+     OR its title/abstract mentions the topic, so nothing from a field's own journals is lost. */
+  var TOPICS = [
+    { key: 'microbes', label: 'Microbes', cats: ['微生物', 'Microbiology'],
+      re: /\b(?:microb|bacteri|archae|virus|viral|viro|phage|fung|yeast|mycorrhiz|pathogen|biofilm|infect|parasit|antibiot|antimicrob|probiotic|gut flora|endophyt|symbiont)/i },
+    { key: 'pests', label: 'Pests & Insects', cats: ['害蟲', 'Pests & Insects'],
+      re: /\b(?:insect|entomo|pests?\b|pesticid|insecticid|biocontrol|biological control|parasitoid|aphid|mosquito|beetle|weevil|moth|butterfl|lepidopt|caterpillar|bees?\b|bumblebee|wasp|ants?\b|termite|locust|grasshopper|fly\b|flies\b|drosophila|larva|pollinat|whitefl|thrips|planthopper|leafhopper|psyllid|mites?\b|ticks?\b|nematode|arthropod|invertebrate|hemipter|coleopter|dipter|hymenopter)/i },
+    { key: 'ecology', label: 'Ecology', cats: ['生態', 'Ecology'],
+      re: /\b(?:ecolog|ecosystem|biodivers|species|habitat|(?:microbial|plant|animal|ecological|species) communit|communit(?:y|ies) (?:assembly|structure|composition)|population (?:dynamic|declin|genetic|growth|size)|climate change|global change|conservation|extinct|invasi|forest|grassland|wetland|marine|ocean|coral|reef|freshwater|lake|river|soil|predat|prey\b|food web|symbio|evolution|evolv|phylogen|biogeograph|landscape|wildlife|environmental dna|edna\b|niche|dispersal|migrat)/i }
+  ];
+  function inTopic(a, t) {
+    if (t.cats.indexOf(a.category) >= 0) return true;
+    var k = '_t_' + t.key;
+    if (a[k] === undefined) a[k] = t.re.test((a.title || '') + ' ' + (a.abstract || ''));
+    return a[k];
   }
 
   function isNew(a) { return !state.lastRead || (a.first_seen > state.lastRead && a.first_seen <= isoNow()); }
@@ -234,18 +298,30 @@
     var days = +$('range').value;
     var since = new Date(Date.now() - days * 86400000).toISOString();
     var kws = keywords();
-    state.bioHidden = 0;
     return state.data.articles.filter(function (a) {
-      if (state.onlyStar) { if (!state.stars[a.doi]) return false; }
+      var saved = state.view === 'saved';
+      if (saved) { if (!state.stars[a.doi]) return false; }
       else if (a.first_seen < since) return false;
       if (state.hidden[a.journal] && j !== a.journal) return false;
-      if (state.cat && a.category !== state.cat) return false;
+      if (state.topic) {
+        var tp = TOPICS.find(function (t) { return t.key === state.topic; });
+        if (tp && !inTopic(a, tp)) return false;
+      }
       if (j && a.journal !== j) return false;
-      if (state.onlyNew && !isNew(a)) return false;
       var hay = (a.title + ' ' + a.authors + ' ' + a.abstract).toLowerCase();
       if (q && hay.indexOf(q) < 0) return false;
       if (state.onlyKw && kws.length && !kws.some(function (k) { return hay.indexOf(k) >= 0; })) return false;
-      if (!state.onlyStar && BIO_CATS.indexOf(a.category) >= 0 && BIO_EXEMPT.indexOf(a.journal) < 0 && !isBio(a)) { state.bioHidden++; return false; }
+      if (SKIP.test(a.title)) return false;
+      if (!saved) {
+        var news = kindOf(a) === 'news';
+        if (state.view === 'news') {
+          if (!news) return false;
+          if (BIO_CATS.indexOf(a.category) >= 0 && BIO_EXEMPT.indexOf(a.journal) < 0 && !isBio(a) && !isBroad(a)) return false;
+        } else {
+          if (news) return false;
+          if (BIO_CATS.indexOf(a.category) >= 0 && BIO_EXEMPT.indexOf(a.journal) < 0 && !isBio(a)) return false;
+        }
+      }
       return true;
     });
   }
@@ -255,9 +331,9 @@
     var list = sel ? filtered() : all;
     updateJournalCounts(all);
     var kws = keywords();
-    $('count').textContent = '共 ' + list.length + ' 篇';
+    $('count').textContent = list.length + (list.length === 1 ? ' article' : ' articles');
     if (!list.length) {
-      $('list').innerHTML = '<div class="empty">這個條件下沒有文章。</div>';
+      $('list').innerHTML = (state.view === 'saved' ? '<div class="empty">No saved articles yet. Click ☆ on an article to save it.</div>' : '<div class="empty">No articles match these filters.</div>');
       $('more').hidden = true; return;
     }
     var html = [], lastDay = '';
@@ -268,13 +344,16 @@
       html.push(
         '<article class="item' + (nw ? ' isnew' : '') + '">' +
         '<div class="row1"><span class="jtag" style="color:' + (catColors[a.category] || 'inherit') + '">' + esc(a.journal) + '</span>' +
-        (a.personal ? '<span class="date">個人</span>' : '') +
+        (a.personal ? '<span class="date">My list</span>' : '') +
         (nw ? '<span class="newb">NEW</span>' : '') +
-        (a.date ? '<span class="date">出版 ' + esc(a.date) + '</span>' : '') +
-        '<button class="star' + (state.stars[a.doi] ? ' on' : '') + '" data-doi="' + esc(a.doi) + '" title="收藏">' + (state.stars[a.doi] ? '★' : '☆') + '</button></div>' +
+        (a.date ? '<span class="date">Published ' + esc(a.date) + '</span>' : '') +
+        '<button class="star' + (state.stars[a.doi] ? ' on' : '') + '" data-doi="' + esc(a.doi) + '" title="Save">' + (state.stars[a.doi] ? '★' : '☆') + '</button></div>' +
         '<a class="title" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + highlight(a.title, kws) + '</a>' +
         (a.authors ? '<div class="authors">' + esc(a.authors) + '</div>' : '') +
-        (a.abstract ? '<details><summary>摘要</summary>' + highlight(a.abstract, kws) + '</details>' : '') +
+        '<div class="acts">' +
+        (a.abstract ? '<details><summary>Abstract</summary>' + highlight(a.abstract, kws) + '</details>' : '<span style="flex:1"></span>') +
+        '<button class="trbtn" data-tr="' + esc(a.doi) + '" title="Translate to Traditional Chinese">Translate</button></div>' +
+        '<div class="zh" data-zh="' + esc(a.doi) + '"' + (a._zh ? '' : ' hidden') + '>' + (a._zh || '') + '</div>' +
         '</article>');
     });
     $('list').innerHTML = html.join('');
@@ -284,10 +363,9 @@
   function buildCats() {
     var d = state.data, palette = ['--c1', '--c2', '--c3', '--c4', '--c5'];
     d.categories.forEach(function (c, i) { catColors[c] = 'var(' + palette[i % palette.length] + ')'; });
-    if (state.cat && d.categories.indexOf(state.cat) < 0) state.cat = '';
-    var cats = [''].concat(d.categories);
-    $('cats').innerHTML = cats.map(function (c) {
-      return '<button data-cat="' + esc(c) + '" class="' + (state.cat === c ? 'on' : '') + '">' + (c ? esc(c) : '全部') + '</button>';
+    var chips = [{ key: '', label: 'All' }].concat(TOPICS);
+    $('cats').innerHTML = chips.map(function (t) {
+      return '<button data-topic="' + t.key + '" class="' + (state.topic === t.key ? 'on' : '') + '">' + esc(t.label) + '</button>';
     }).join('');
   }
 
@@ -305,7 +383,7 @@
     var saved = store.get('kw', null);
     $('kw').value = saved !== null ? saved : (d.keywords || []).join(', ');
     $('onlyKw').classList.toggle('on', state.onlyKw);
-    $('updated').textContent = '最後更新：' + new Date(d.last_run).toLocaleString('zh-TW', { hour12: false });
+    $('updated').textContent = 'Updated ' + new Date(d.last_run).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     buildFooter();
   }
 
@@ -316,7 +394,7 @@
     Array.prototype.forEach.call($('journal').options, function (o) {
       if (!o.value) return;
       var j = state.data.journals.find(function (x) { return x.name === o.value; }) || {};
-      o.textContent = o.value + ' (' + (counts[o.value] || 0) + ')' + (j.personal ? '（個人）' : '') + (state.hidden[o.value] ? '（已隱藏）' : '');
+      o.textContent = o.value + ' (' + (counts[o.value] || 0) + ')' + (j.personal ? ' · my list' : '') + (state.hidden[o.value] ? ' · hidden' : '');
     });
   }
 
@@ -324,10 +402,10 @@
     var d = state.data, counts = {};
     d.articles.forEach(function (a) { counts[a.journal] = (counts[a.journal] || 0) + 1; });
     d.categories.forEach(function (c) {
-      var g = document.createElement('optgroup'); g.label = c;
+      var g = document.createElement('optgroup'); g.label = catLabel(c);
       d.journals.filter(function (j) { return j.category === c; }).forEach(function (j) {
         var o = document.createElement('option'); o.value = j.name;
-        o.textContent = j.name + ' (' + (counts[j.name] || 0) + ')' + (j.personal ? '（個人）' : '') + (state.hidden[j.name] ? '（已隱藏）' : '');
+        o.textContent = j.name + ' (' + (counts[j.name] || 0) + ')' + (j.personal ? ' · my list' : '') + (state.hidden[j.name] ? ' · hidden' : '');
         g.appendChild(o);
       });
       $('journal').appendChild(g);
@@ -339,10 +417,10 @@
     var nHidden = d.journals.filter(function (j) { return state.hidden[j.name]; }).length;
     var bad = Object.keys(d.status || {}).filter(function (k) { return !d.status[k].ok; });
     var nShared = d.journals.filter(function (j) { return !j.personal; }).length, nP = d.journals.length - nShared;
-    $('foot').innerHTML = '共用清單 ' + nShared + ' 本期刊' + (nP ? '，加上你的個人期刊 ' + nP + ' 本' : '') +
-      (nHidden ? '（這台裝置隱藏了 ' + nHidden + ' 本）' : '') + '。資料來源 Crossref，共用清單每 6 小時自動更新，個人期刊在開啟網頁時更新。' +
-      (bad.length ? '<br><span class="err">這次抓取失敗：' + bad.map(esc).join('、') + '（請檢查 journals.json 的 ISSN）</span>' : '') +
-      ((d.pfail || []).length ? '<br><span class="err">個人期刊抓取失敗：' + d.pfail.map(esc).join('、') + '（稍後重新整理再試）</span>' : '');
+    $('foot').innerHTML = 'Tracking ' + nShared + ' journals' + (nP ? ' plus ' + nP + ' on your list' : '') +
+      (nHidden ? ' (' + nHidden + ' hidden on this device)' : '') + '. Data from Crossref; the site list updates every 6 hours, your own journals whenever you open this page.' +
+      (bad.length ? '<br><span class="err">Last update failed for: ' + bad.map(esc).join(', ') + ' (check the ISSN in journals.json)</span>' : '') +
+      ((d.pfail || []).length ? '<br><span class="err">Couldn\'t load: ' + d.pfail.map(esc).join(', ') + ' (refresh later to retry)</span>' : '');
   }
 
   function bind() {
@@ -352,12 +430,17 @@
     $('kw').addEventListener('input', function () { store.set('kw', $('kw').value); render(); });
     $('cats').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      state.cat = b.dataset.cat; store.set('cat', state.cat);
+      state.topic = b.dataset.topic; store.set('topic', state.topic);
       Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('on', x === b); });
       state.shown = PAGE; render();
     });
-    $('onlyNew').addEventListener('click', function () { state.onlyNew = !state.onlyNew; this.classList.toggle('on', state.onlyNew); render(); });
-    $('onlyStar').addEventListener('click', function () { state.onlyStar = !state.onlyStar; this.classList.toggle('on', state.onlyStar); render(); });
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.classList.toggle('on', b.dataset.view === state.view); });
+    $('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      state.view = b.dataset.view; store.set('view', state.view);
+      Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); });
+      state.shown = PAGE; render();
+    });
     $('onlyKw').addEventListener('click', function () { state.onlyKw = !state.onlyKw; store.set('onlyKw', state.onlyKw); this.classList.toggle('on', state.onlyKw); render(); });
     $('markRead').addEventListener('click', function () {
       state.lastRead = isoNow(); store.set('lastRead', state.lastRead); render();
@@ -365,6 +448,8 @@
     $('more').addEventListener('click', function () { state.shown += PAGE; render(); });
     bindManage();
     $('list').addEventListener('click', function (e) {
+      var t = e.target.closest('.trbtn');
+      if (t) { translate(t.dataset.tr, t); return; }
       var b = e.target.closest('.star'); if (!b) return;
       var doi = b.dataset.doi;
       if (state.stars[doi]) delete state.stars[doi];
@@ -374,6 +459,44 @@
       }
       store.set('stars', state.stars); render();
     });
+  }
+
+  /* ---------- Translation: Chrome's built-in on-device translator, else Google Translate ---------- */
+  var translatorP = null;
+  function getTranslator() {
+    if (!('Translator' in self)) return Promise.resolve(null);
+    if (translatorP) return translatorP;
+    var opts = { sourceLanguage: 'en', targetLanguage: 'zh-Hant' };
+    // Only use the built-in translator when its language model is already on the device;
+    // otherwise fall back to Google Translate instead of waiting for a download.
+    translatorP = Translator.availability(opts).then(function (av) {
+      if (av !== 'available') { translatorP = null; return null; }
+      return Promise.race([
+        Translator.create(opts),
+        new Promise(function (res) { setTimeout(function () { res(null); }, 4000); })
+      ]);
+    }).catch(function () { translatorP = null; return null; });
+    var p = translatorP;
+    return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(null); }, 2500); })]);
+  }
+  function googleTranslate(a) {
+    var text = a.title + (a.abstract ? '\n\n' + a.abstract : '');
+    window.open('https://translate.google.com/?sl=en&tl=zh-TW&op=translate&text=' + encodeURIComponent(text), '_blank', 'noopener');
+  }
+  function translate(doi, btn) {
+    var a = state.data.articles.find(function (x) { return x.doi === doi; }); if (!a) return;
+    var box = document.querySelector('[data-zh="' + CSS.escape(doi) + '"]');
+    if (a._zh) { box.hidden = !box.hidden; return; }
+    if (!('Translator' in self)) { googleTranslate(a); return; }
+    btn.textContent = 'Translating…';
+    getTranslator().then(function (tr) {
+      if (!tr) { btn.textContent = 'Translate'; googleTranslate(a); return; }
+      return Promise.all([tr.translate(a.title), a.abstract ? tr.translate(a.abstract) : '']).then(function (r) {
+        a._zh = '<div class="zt">' + esc(r[0]) + '</div>' + (r[1] ? '<div>' + esc(r[1]) + '</div>' : '') +
+          '<div class="note">Machine translation</div>';
+        box.innerHTML = a._zh; box.hidden = false; btn.textContent = 'Translate';
+      });
+    }).catch(function () { btn.textContent = 'Translate'; googleTranslate(a); });
   }
 
   /* ---------- 管理期刊 ---------- */
@@ -396,10 +519,10 @@
     return fetch('https://api.github.com/repos/' + repo() + path, { method: opts.method || 'GET', headers: h, body: opts.body, cache: 'no-store' });
   }
   function ghError(r) {
-    if (r.status === 401) return '權杖無效或已過期，請重新建立。';
-    if (r.status === 403) return '權杖權限不足（需要 Contents 和 Actions 的 Read and write）。';
-    if (r.status === 404) return '找不到 repo「' + repo() + '」，或權杖沒有包含這個 repo。';
-    return 'GitHub 回應錯誤（' + r.status + '）。';
+    if (r.status === 401) return 'The token is invalid or has expired. Create a new one.';
+    if (r.status === 403) return 'The token needs Read and write access to Contents and Actions.';
+    if (r.status === 404) return 'Couldn\'t find the repo “' + repo() + '”, or the token doesn\'t include it.';
+    return 'GitHub returned an error (' + r.status + ').';
   }
   function formatCfg(cfg) {
     var rest = {}; Object.keys(cfg).forEach(function (k) { if (k !== 'journals') rest[k] = cfg[k]; });
@@ -426,25 +549,25 @@
     allCats().forEach(function (c) {
       var rows = js.filter(function (x) { return x.j.category === c; });
       if (!rows.length) return;
-      html.push('<div class="cathead">' + esc(c) + '</div>');
+      html.push('<div class="cathead">' + esc(catLabel(c)) + '</div>');
       rows.forEach(function (x) {
         var n = x.j.name, rm = M.removes[n];
         html.push('<div class="jrow' + (rm ? ' removed' : '') + (x.added ? ' added' : '') + '">' +
           '<label><input type="checkbox" data-vis="' + esc(n) + '"' + (state.hidden[n] ? '' : ' checked') + '>' + esc(n) +
-          (x.added ? ' <span class="tag">（待新增）</span>' : '') + '</label>' +
-          (x.added ? '<button class="x" data-undoadd="' + esc(n) + '">取消</button>'
-                   : (token() ? '<button class="x" data-rm="' + esc(n) + '">' + (rm ? '復原' : '✕ 刪除') + '</button>' : '')) +
+          (x.added ? ' <span class="tag">(to be added)</span>' : '') + '</label>' +
+          (x.added ? '<button class="x" data-undoadd="' + esc(n) + '">Cancel</button>'
+                   : (token() ? '<button class="x" data-rm="' + esc(n) + '">' + (rm ? 'Undo' : '✕ Delete') + '</button>' : '')) +
           '</div>');
       });
     });
     var shared = {}; M.cfg.journals.forEach(function (j) { shared[j.name] = 1; });
-    html.push('<div class="cathead" style="margin-top:18px">我加的期刊</div>');
-    if (!state.personal.length) html.push('<p class="hint">還沒有。可以用上方的搜尋加入。</p>');
+    html.push('<div class="cathead" style="margin-top:18px">My list</div>');
+    if (!state.personal.length) html.push('<p class="hint">Nothing yet. Use the search above to add journals.</p>');
     state.personal.forEach(function (j) {
       var n = j.name;
       html.push('<div class="jrow"><label><input type="checkbox" data-vis="' + esc(n) + '"' + (state.hidden[n] ? '' : ' checked') + '>' + esc(n) +
-        ' <span class="tag">' + esc(j.category) + (shared[n] ? '・已在網站清單中' : '') + '</span></label>' +
-        '<button class="x" data-prm="' + esc(n) + '">✕ 移除</button></div>');
+        ' <span class="tag">' + esc(catLabel(j.category)) + (shared[n] ? ' · already on the site list' : '') + '</span></label>' +
+        '<button class="x" data-prm="' + esc(n) + '">✕ Remove</button></div>');
     });
     $('jlist').innerHTML = html.join('');
     renderPending();
@@ -455,9 +578,9 @@
     $('pending').hidden = !has;
     if (!has) return;
     var t = [];
-    if (M.adds.length) t.push('新增：' + M.adds.map(function (j) { return esc(j.name); }).join('、'));
-    if (rm.length) t.push('刪除：' + rm.map(esc).join('、'));
-    $('pendingText').innerHTML = t.join('<br>') + (token() ? '' : '<br><span class="err">還沒設定 GitHub 權杖，請先到下方設定。</span>');
+    if (M.adds.length) t.push('Add: ' + M.adds.map(function (j) { return esc(j.name); }).join(', '));
+    if (rm.length) t.push('Delete: ' + rm.map(esc).join(', '));
+    $('pendingText').innerHTML = t.join('<br>') + (token() ? '' : '<br><span class="err">Set up a GitHub token below first.</span>');
   }
   function issnList(item) {
     var t = item['issn-type'] || [];
@@ -475,30 +598,30 @@
   }
   function search() {
     var q = $('jq').value.trim(); if (!q) return;
-    $('jres').innerHTML = '<p class="hint">搜尋中…</p>';
+    $('jres').innerHTML = '<p class="hint">Searching…</p>';
     var isIssn = /^\d{4}-?\d{3}[\dxX]$/.test(q);
     var url = isIssn ? 'https://api.crossref.org/journals/' + q.replace(/^(\d{4})(\d)/, '$1-$2')
                      : 'https://api.crossref.org/journals?rows=15&query=' + encodeURIComponent(q);
     fetch(url).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
       var items = isIssn ? [d.message] : d.message.items;
       M.results = items.filter(function (i) { return i.title && (i.ISSN || []).length; });
-      if (!M.results.length) { $('jres').innerHTML = '<p class="hint">找不到符合的期刊，換個名稱試試。</p>'; return; }
-      var opts = allCats().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+      if (!M.results.length) { $('jres').innerHTML = '<p class="hint">No journals found. Try another name.</p>'; return; }
+      var opts = allCats().map(function (c) { return '<option value="' + esc(catLabel(c)) + '">'; }).join('');
       $('jres').innerHTML = '<datalist id="catlist">' + opts + '</datalist>' + M.results.map(function (i, k) {
         var iss = issnList(i), dup = exists(iss, i.title);
         return '<div class="res"><div class="info">' + esc(i.title) +
           '<div class="sub">' + esc(i.publisher || '') + ' · ISSN ' + esc(iss.join(', ')) + '</div></div>' +
-          (dup ? '<span class="hint">已在清單中</span>'
-               : '<input type="text" list="catlist" data-cat-for="' + k + '" placeholder="分類" value="' + esc(state.cat || allCats()[0] || '') + '" style="width:110px">' +
-                 '<button data-padd="' + k + '">加入我的清單</button>' +
-                 (token() ? '<button data-add="' + k + '">加到共用清單</button>' : '')) + '</div>';
+          (dup ? '<span class="hint">Already listed</span>'
+               : '<input type="text" list="catlist" data-cat-for="' + k + '" placeholder="Category" value="' + esc(catLabel(allCats()[0] || '')) + '" style="width:140px">' +
+                 '<button data-padd="' + k + '">Add to my list</button>' +
+                 (token() ? '<button data-add="' + k + '">Add to site list</button>' : '')) + '</div>';
       }).join('');
-    }).catch(function () { $('jres').innerHTML = '<p class="hint err">搜尋失敗，請稍後再試。</p>'; });
+    }).catch(function () { $('jres').innerHTML = '<p class="hint err">Search failed. Try again later.</p>'; });
   }
   function save() {
     var msg = $('saveMsg');
-    if (!token() || !repo()) { msg.className = 'msg bad'; msg.textContent = '請先在下方填好 repo 和 GitHub 權杖。'; return; }
-    msg.className = 'msg'; msg.textContent = '儲存中…';
+    if (!token() || !repo()) { msg.className = 'msg bad'; msg.textContent = 'Enter the repo and a GitHub token below first.'; return; }
+    msg.className = 'msg'; msg.textContent = 'Saving…';
     gh('/contents/journals.json').then(function (r) {
       if (!r.ok) throw r; return r.json();
     }).then(function (f) {
@@ -519,11 +642,11 @@
         .then(function (r) {
           msg.className = 'msg ok';
           msg.textContent = r.ok
-            ? '已儲存，GitHub 正在抓取文章。大約 3–5 分鐘後重新整理頁面就會看到。'
-            : '期刊清單已儲存，但沒辦法自動開始更新（權杖缺少 Actions 權限）。下次排程時會更新，或到 GitHub 的 Actions 手動執行。';
+            ? 'Saved. GitHub is fetching articles now; refresh in 3–5 minutes.'
+            : 'Saved, but the update couldn\'t start (the token lacks Actions access). It will run at the next scheduled time, or run it from the Actions tab.';
         });
     }).catch(function (r) {
-      msg.className = 'msg bad'; msg.textContent = r && r.status ? ghError(r) : '儲存失敗，請檢查網路後再試。';
+      msg.className = 'msg bad'; msg.textContent = r && r.status ? ghError(r) : 'Save failed. Check your connection and try again.';
     });
   }
   function bindManage() {
@@ -531,7 +654,7 @@
     // 管理者設定只在網址加上 #admin 或已設定權杖時顯示
     $('adminBox').hidden = !(token() || location.hash === '#admin');
     $('openManage').addEventListener('click', function () {
-      $('manage').showModal(); $('jlist').innerHTML = '<p class="hint">載入中…</p>';
+      $('manage').showModal(); $('jlist').innerHTML = '<p class="hint">Loading…</p>';
       loadCfg().then(renderJList);
     });
     $('closeManage').addEventListener('click', function () { $('manage').close(); });
@@ -561,34 +684,34 @@
       var b = e.target.closest('button[data-add], button[data-padd]'); if (!b) return;
       var personal = b.dataset.padd !== undefined;
       var k = +(personal ? b.dataset.padd : b.dataset.add), item = M.results[k];
-      var cat = (document.querySelector('[data-cat-for="' + k + '"]').value || '').trim() || '其他';
+      var cat = catKey((document.querySelector('[data-cat-for="' + k + '"]').value || '').trim() || 'Other');
       var j = { name: item.title, category: cat, issn: issnList(item) };
       if (personal) { state.personal.push(j); store.set('personal', state.personal); }
       else M.adds.push(j);
       b.parentNode.innerHTML = '<div class="info">' + esc(item.title) + '</div><span class="hint">' +
-        (personal ? '已加入（' + esc(cat) + '），關閉這個視窗後就會載入文章' : '已加入待新增（' + esc(cat) + '）') + '</span>';
+        (personal ? 'Added to ' + esc(catLabel(cat)) + '. Articles load when you close this window.' : 'Queued for ' + esc(catLabel(cat))) + '</span>';
       renderJList();
     });
     $('save').addEventListener('click', save);
     $('discard').addEventListener('click', function () { M.adds = []; M.removes = {}; renderJList(); $('saveMsg').textContent = ''; });
     $('saveToken').addEventListener('click', function () {
       store.set('repo', $('repo').value.trim()); store.set('token', $('token').value.trim());
-      var m = $('tokenMsg'); m.className = 'msg'; m.textContent = '檢查中…';
+      var m = $('tokenMsg'); m.className = 'msg'; m.textContent = 'Checking…';
       gh('').then(function (r) {
         if (!r.ok) throw r; return r.json();
       }).then(function (d) {
         m.className = 'msg ' + (d.permissions && d.permissions.push ? 'ok' : 'bad');
-        m.textContent = d.permissions && d.permissions.push ? '連線成功，可以新增或刪除期刊了。' : '找到 repo，但這組權杖沒有寫入權限。';
+        m.textContent = d.permissions && d.permissions.push ? 'Connected. You can now edit the site list.' : 'Found the repo, but this token can\'t write to it.';
         renderPending(); loadCfg().then(renderJList);
-      }).catch(function (r) { m.className = 'msg bad'; m.textContent = r && r.status ? ghError(r) : '連線失敗。'; });
+      }).catch(function (r) { m.className = 'msg bad'; m.textContent = r && r.status ? ghError(r) : 'Couldn\'t connect.'; });
     });
     $('clearToken').addEventListener('click', function () {
-      store.set('token', ''); $('token').value = ''; $('tokenMsg').className = 'msg'; $('tokenMsg').textContent = '已清除。'; renderPending();
+      store.set('token', ''); $('token').value = ''; $('tokenMsg').className = 'msg'; $('tokenMsg').textContent = 'Cleared.'; renderPending();
     });
   }
 
   /* ---------- 個人期刊（瀏覽器直接向 Crossref 抓） ---------- */
-  var SKIP = /^(author correction|publisher correction|correction|corrigendum|erratum|retraction|retracted|expression of concern|editorial expression|withdrawal|addendum)\b/i;
+  var SKIP = /^(author correction|publisher correction|correction|corrigendum|erratum|retraction|retracted|expression of concern|editorial expression|withdrawal|addendum|issue information|in this issue|cover image|table of contents|masthead|editorial board|front matter|back matter)\b/i;
   function isoNow() { return new Date().toISOString().slice(0, 19) + '+00:00'; }
   function cleanText(s, limit) {
     if (!s) return '';
@@ -613,7 +736,8 @@
       date: [it['published-online'] && dateOf(it['published-online']), it.published && dateOf(it.published),
              it.created && dateOf(it.created), it.published && dateOf(it.published, true)]
             .filter(function (d) { return d && d <= new Date(Date.now() + 86400e3).toISOString().slice(0, 10); })[0] || null,
-      abstract: cleanText(it.abstract, 700), personal: true
+      abstract: cleanText(it.abstract, 700), personal: true,
+      kind: articleKind(doi, (it.author || []).length, j.name)
     };
   }
   function fetchPersonal(j) {
@@ -673,7 +797,7 @@
   function loadPersonal() {
     if (!state.personal.length) return;
     var pending = state.personal.filter(function (j) { return !store.get('pc:' + j.name, null); }).length;
-    if (pending) $('count').textContent += '　·　正在載入個人期刊…';
+    if (pending) $('count').textContent += ' · loading your journals…';
     Promise.all(state.personal.map(fetchPersonal)).then(function (changed) {
       if (changed.some(Boolean)) { merge(); rebuild(); }
     });
@@ -685,7 +809,7 @@
     state.base = d; merge(); buildControls(); bind(); render(); loadPersonal();
   }).catch(function () {
     $('updated').textContent = '';
-    $('list').innerHTML = '<div class="empty">還沒有資料。請到 GitHub 的 Actions 頁面手動執行一次「Update journal articles」。</div>';
+    $('list').innerHTML = '<div class="empty">No data yet. Run “Update journal articles” once from the Actions tab on GitHub.</div>';
   });
 })();
 </script>
