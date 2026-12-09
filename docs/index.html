@@ -38,6 +38,19 @@
   button:hover { border-color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chiprows { display: flex; flex-direction: column; gap: 6px; }
+  .history { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .hchip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+  .hchip button { border: none; background: none; padding: 3px 4px; font-size: 13px; border-radius: 999px; }
+  .hchip .term { padding-left: 10px; }
+  .hchip .hstar { color: var(--muted); } .hchip .hstar.on { color: #e0a100; }
+  .hchip .hx { color: var(--muted); padding-right: 9px; }
+  .linkbtn { border: none; background: none; padding: 0 4px; font-size: 12.5px; color: var(--accent); }
+  .alert { margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid #e0a100; border-radius: 0 10px 10px 0;
+    background: var(--card); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .alert .body { flex: 1; line-height: 1.8; }
+  .alert .body button { border: none; background: none; padding: 0; color: var(--accent); font-size: 14px; }
+  .alert .body button:hover { text-decoration: underline; }
+  .alert .close { border: none; background: none; color: var(--muted); padding: 0 2px; }
   .kw { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
   .kw input { flex: 1; }
   .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -131,10 +144,12 @@
         <button id="onlyKw">Matches only</button>
       </div>
     </div>
+    <div class="history" id="history" hidden></div>
   </div>
 </header>
 
 <main class="wrap">
+  <div class="alert" id="alert" hidden></div>
   <div class="summary"><span><button id="back" hidden>← Back</button> <span id="count"></span></span><button id="markRead">Mark all as read</button></div>
   <div id="list"></div>
   <button class="more" id="more" hidden>Show more</button>
@@ -365,6 +380,7 @@
       if (q && hay.indexOf(q) < 0) return false;
       if (state.onlyKw && kws.length && !kws.some(function (k) { return hay.indexOf(k) >= 0; })) return false;
       if (SKIP.test(a.title)) return false;
+      if (state.freshOnly && state.prevVisit && Date.parse(a.first_seen) <= state.prevVisit) return false;
       if (!saved) {
         var news = kindOf(a) === 'news';
         if (state.view === 'news') {
@@ -388,7 +404,8 @@
     var list = sel ? filtered() : all;
     updateJournalCounts(all);
     var kws = keywords();
-    $('count').textContent = list.length + (list.length === 1 ? ' article' : ' articles');
+    $('count').innerHTML = list.length + (list.length === 1 ? ' article' : ' articles') +
+      (state.freshOnly ? ' new since your last visit · <button class="linkbtn" id="showAllMatches">show all</button>' : '');
     if (!list.length) {
       $('list').innerHTML = (state.view === 'saved' ? '<div class="empty">No saved articles yet. Click ☆ on an article to save it.</div>' : '<div class="empty">No articles match these filters.</div>');
       $('more').hidden = true; return;
@@ -877,8 +894,94 @@
     var pending = state.personal.filter(function (j) { return !store.get('pc:' + j.name, null); }).length;
     if (pending) $('count').textContent += ' · loading your journals…';
     Promise.all(state.personal.map(fetchPersonal)).then(function (changed) {
-      if (changed.some(Boolean)) { merge(); rebuild(); }
+      if (changed.some(Boolean)) { merge(); rebuild(); renderAlert(); }
     });
+  }
+
+  /* ---------- Search history, saved searches and alerts (stored in this browser only) ---------- */
+  var VISIT_GAP = 30 * 60e3;   // 30 minutes away counts as a new visit
+  (function trackVisit() {
+    var now = Date.now(), lastSeen = store.get('lastSeen', 0);
+    if (!lastSeen || now - lastSeen > VISIT_GAP) store.set('prevVisit', lastSeen || 0);
+    state.prevVisit = store.get('prevVisit', 0);
+    var touch = function () { store.set('lastSeen', Date.now()); };
+    touch(); setInterval(touch, 60e3);
+    document.addEventListener('visibilitychange', touch);
+  })();
+  state.history = store.get('history', []);   // [{t: term, saved: bool}]
+
+  function recordTerm(term) {
+    term = (term || '').trim();
+    if (term.length < 2) return;
+    var low = term.toLowerCase(), old = state.history.find(function (h) { return h.t.toLowerCase() === low; });
+    state.history = state.history.filter(function (h) { return h !== old; });
+    state.history.unshift({ t: old ? old.t : term, saved: old ? old.saved : false });
+    var saved = state.history.filter(function (h) { return h.saved; });
+    var recent = state.history.filter(function (h) { return !h.saved; }).slice(0, 15);
+    state.history = saved.concat(recent);
+    store.set('history', state.history); renderHistory(); renderAlert();
+  }
+  function applyTerm(term) {
+    $('q').value = term; state.shown = PAGE; state.freshOnly = false;
+    if (state.view === 'saved') { state.view = 'research'; store.set('view', state.view);
+      Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x.dataset.view === 'research'); }); }
+    render(); window.scrollTo(0, 0);
+  }
+  function renderHistory() {
+    var h = state.history;
+    $('history').hidden = !h.length;
+    if (!h.length) return;
+    $('history').innerHTML = '<span>Searches:</span>' + h.map(function (x, i) {
+      return '<span class="hchip"><button class="term" data-hterm="' + i + '">' + esc(x.t) + '</button>' +
+        '<button class="hstar' + (x.saved ? ' on' : '') + '" data-hstar="' + i + '" title="' + (x.saved ? 'Unsave this search' : 'Save this search (kept, and alerts you to new matches)') + '">' + (x.saved ? '★' : '☆') + '</button>' +
+        '<button class="hx" data-hx="' + i + '" title="Remove">✕</button></span>';
+    }).join('') + (h.some(function (x) { return !x.saved; }) ? '<button class="linkbtn" id="hclear">Clear recent</button>' : '');
+  }
+  function bindHistory() {
+    var timer = null;
+    $('q').addEventListener('input', function () {
+      state.freshOnly = false;
+      clearTimeout(timer); var v = $('q').value;
+      if (v.trim().length >= 3) timer = setTimeout(function () { recordTerm(v); }, 2500);
+    });
+    $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(timer); recordTerm($('q').value); } });
+    $('kw').addEventListener('change', function () { keywords().forEach(recordTerm); });
+    $('history').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'hclear') state.history = state.history.filter(function (x) { return x.saved; });
+      else if (b.dataset.hterm !== undefined) { applyTerm(state.history[+b.dataset.hterm].t); return; }
+      else if (b.dataset.hstar !== undefined) { var x = state.history[+b.dataset.hstar]; x.saved = !x.saved; }
+      else if (b.dataset.hx !== undefined) state.history.splice(+b.dataset.hx, 1);
+      store.set('history', state.history); renderHistory(); renderAlert();
+    });
+    $('count').addEventListener('click', function (e) {
+      if (e.target.id === 'showAllMatches') { state.freshOnly = false; render(); }
+    });
+    $('alert').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.classList.contains('close')) { state.alertClosed = true; $('alert').hidden = true; return; }
+      if (b.dataset.aterm) { applyTerm(b.dataset.aterm); state.freshOnly = true; render(); }
+    });
+    renderHistory(); renderAlert();
+  }
+  /* Alert: articles that appeared since the last visit and mention a saved or recent search, or a keyword */
+  function renderAlert() {
+    if (!state.data || state.alertClosed || !state.prevVisit) { $('alert').hidden = true; return; }
+    var since = new Date(state.prevVisit).toISOString().slice(0, 19) + '+00:00';
+    var terms = state.history.map(function (h) { return h.t; }).concat(keywords());
+    var seen = {}; terms = terms.filter(function (t) { var k = t.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    var fresh = state.data.articles.filter(function (a) { return a.first_seen > since; });
+    var hits = terms.map(function (t) {
+      var low = t.toLowerCase();
+      var n = fresh.filter(function (a) { return ((a.title || '') + ' ' + (a.abstract || '')).toLowerCase().indexOf(low) >= 0; }).length;
+      return { t: t, n: n };
+    }).filter(function (x) { return x.n; });
+    if (!hits.length) { $('alert').hidden = true; return; }
+    var when = new Date(state.prevVisit).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('alert').innerHTML = '<span>🔔</span><div class="body">New since your last visit (' + esc(when) + ') matching your searches: ' +
+      hits.map(function (x) { return '<button data-aterm="' + esc(x.t) + '">' + esc(x.t) + ' (' + x.n + ')</button>'; }).join(' · ') +
+      '</div><button class="close" title="Dismiss">✕</button>';
+    $('alert').hidden = false;
   }
 
   /* Full abstracts: data.json only carries the first part; the rest loads in the background. */
@@ -892,14 +995,14 @@
           Object.keys(a).forEach(function (k) { if (k.indexOf('_t_') === 0) delete a[k]; });
         }
       });
-      merge(); render();
+      merge(); render(); renderAlert();
     }).catch(function () {});
   }
 
   fetch('data.json', { cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error(r.status); return r.json();
   }).then(function (d) {
-    state.base = d; merge(); buildControls(); bind(); render(); loadPersonal(); loadAbstracts();
+    state.base = d; merge(); buildControls(); bind(); bindHistory(); render(); loadPersonal(); loadAbstracts();
   }).catch(function () {
     $('updated').textContent = '';
     $('list').innerHTML = '<div class="empty">No data yet. Run “Update journal articles” once from the Actions tab on GitHub.</div>';
