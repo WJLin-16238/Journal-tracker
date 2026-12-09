@@ -38,6 +38,8 @@
   button:hover { border-color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chiprows { display: flex; flex-direction: column; gap: 6px; }
+  .tips { margin: -4px 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .tips b { color: var(--text); font-weight: 600; }
   .history { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 0 10px; font-size: 13px; color: var(--muted); }
   .hchip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
   .hchip button { border: none; background: none; padding: 3px 4px; font-size: 13px; border-radius: 999px; }
@@ -144,6 +146,9 @@
         <button id="onlyKw">Matches only</button>
       </div>
     </div>
+    <p class="tips">Search tips: words match whole words, so <b>ant</b> finds “ant” and “ants” but not “dominant”.
+      Add <b>*</b> to match every word that starts with it: <b>microb*</b> finds microbe, microbial and microbiome.
+      Several words are matched as a phrase, e.g. <b>biological control</b>.</p>
     <div class="history" id="history" hidden></div>
   </div>
 </header>
@@ -215,11 +220,27 @@
   function keywords() {
     return $('kw').value.split(/[,，]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
   }
+  /* Whole-word matching: "ant" finds ant/ants but not dominant or antibiotic.
+     End a term with * to match any word starting with it (microb* -> microbe, microbial, microbiome).
+     Several words are matched as a phrase; a space also matches a hyphen. */
+  var termCache = {};
+  function termSource(term) {
+    var t = term.trim().toLowerCase(), prefix = /\*$/.test(t);
+    t = t.replace(/\*+$/, '');
+    if (!t) return null;
+    var body = t.split(/[\s-]+/).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('[\\s\u2010-\u2015-]+');
+    return '\\b' + body + (prefix ? '[\\w\u2010-]*' : '(?:s|es)?\\b');
+  }
+  function termRe(term) {
+    if (!(term in termCache)) { var src = termSource(term); termCache[term] = src ? new RegExp(src, 'i') : null; }
+    return termCache[term];
+  }
+  function matchTerm(text, term) { var re = termRe(term); return re ? re.test(text) : false; }
   function highlight(text, kws) {
     var t = esc(text);
-    if (!kws.length) return t;
-    var re = new RegExp('(' + kws.map(function (k) { return esc(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi');
-    return t.replace(re, '<mark>$1</mark>');
+    var srcs = kws.map(termSource).filter(Boolean);
+    if (!srcs.length) return t;
+    return t.replace(new RegExp('(' + srcs.join('|') + ')', 'gi'), '<mark>$1</mark>');
   }
   function fmtDay(iso) {
     var d = new Date(iso);
@@ -376,9 +397,9 @@
         if (th && !inTopic(a, th)) return false;
       }
       if (j && a.journal !== j) return false;
-      var hay = (a.title + ' ' + a.authors + ' ' + a.abstract).toLowerCase();
-      if (q && hay.indexOf(q) < 0) return false;
-      if (state.onlyKw && kws.length && !kws.some(function (k) { return hay.indexOf(k) >= 0; })) return false;
+      var hay = a.title + ' ' + a.authors + ' ' + (a.abstract || '');
+      if (q && !matchTerm(hay, q)) return false;
+      if (state.onlyKw && kws.length && !kws.some(function (k) { return matchTerm(hay, k); })) return false;
       if (SKIP.test(a.title)) return false;
       if (state.freshOnly && state.prevVisit && Date.parse(a.first_seen) <= state.prevVisit) return false;
       if (!saved) {
@@ -401,6 +422,7 @@
     $('journal').hidden = newsView;
     if (newsView && $('journal').value) { $('journal').value = ''; state.back = null; $('back').hidden = true; }
     var all = filtered(true), sel = $('journal').value;
+    var hl = keywords().concat($('q').value.trim() ? [$('q').value.trim()] : []);
     var list = sel ? filtered() : all;
     updateJournalCounts(all);
     var kws = keywords();
@@ -455,9 +477,9 @@
         (nw ? '<span class="newb">NEW</span>' : '') +
         (a.date ? '<span class="date">Published ' + esc(a.date) + '</span>' : '') +
         '<button class="star' + (state.stars[a.doi] ? ' on' : '') + '" data-doi="' + esc(a.doi) + '" title="Save">' + (state.stars[a.doi] ? '★' : '☆') + '</button></div>' +
-        '<a class="title" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + highlight(a.title, kws) + '</a>' +
+        '<a class="title" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + highlight(a.title, hl) + '</a>' +
         (a.authors ? '<div class="authors">' + esc(a.authors) + '</div>' : '') +
-        (a.abstract ? '<details><summary>Abstract</summary>' + highlight(a.abstract, kws) + '</details>' : '') +
+        (a.abstract ? '<details><summary>Abstract</summary>' + highlight(a.abstract, hl) + '</details>' : '') +
         '</article>');
     });
     $('list').innerHTML = html.join('');
@@ -973,7 +995,7 @@
     var fresh = state.data.articles.filter(function (a) { return a.first_seen > since; });
     var hits = terms.map(function (t) {
       var low = t.toLowerCase();
-      var n = fresh.filter(function (a) { return ((a.title || '') + ' ' + (a.abstract || '')).toLowerCase().indexOf(low) >= 0; }).length;
+      var n = fresh.filter(function (a) { return matchTerm((a.title || '') + ' ' + (a.abstract || ''), t); }).length;
       return { t: t, n: n };
     }).filter(function (x) { return x.n; });
     if (!hits.length) { $('alert').hidden = true; return; }
