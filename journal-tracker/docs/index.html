@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>期刊新文章追蹤</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #fff; --text: #1f1f1d; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #1f6feb; --new: #d1442f;
+    --c1: #5b4fc4; --c2: #0f7a5c; --c3: #b0561a; --c4: #2f6db3; --c5: #8a3d6b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1e; --text: #ecebe8; --muted: #9c9b96; --line: #33322f;
+      --accent: #6aa5ff; --new: #ff7a66; --c1: #a59cf0; --c2: #5fd0a8; --c3: #f0a06a; --c4: #86b6f0; --c5: #e28dbe; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 0 16px; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 6px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 12px; align-items: center; }
+  input[type=search], input[type=text], select {
+    font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--text); }
+  input[type=search] { flex: 1 1 200px; min-width: 160px; }
+  button { font: inherit; font-size: 13px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--card); color: var(--text); cursor: pointer; }
+  button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  button:hover { border-color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kw { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
+  .kw input { flex: 1; }
+  .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  h2.day { font-size: 14px; color: var(--muted); font-weight: 600; margin: 22px 0 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  .item.isnew { border-left: 3px solid var(--new); }
+  .row1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .jtag { font-weight: 600; }
+  .newb { color: var(--new); font-weight: 700; font-size: 11px; letter-spacing: .03em; }
+  .date { color: var(--muted); }
+  .star { margin-left: auto; border: none; background: none; font-size: 18px; padding: 0 2px; color: var(--muted); line-height: 1; }
+  .star.on { color: #e0a100; background: none; }
+  a.title { display: block; color: var(--text); text-decoration: none; font-size: 16px; font-weight: 600; margin: 4px 0 2px; line-height: 1.4; }
+  a.title:hover { color: var(--accent); text-decoration: underline; }
+  .authors { color: var(--muted); font-size: 13px; }
+  details { margin-top: 4px; font-size: 13.5px; }
+  summary { color: var(--accent); cursor: pointer; font-size: 13px; }
+  mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
+  @media (prefers-color-scheme: dark) { mark { background: #6b5800; } }
+  .more { display: block; margin: 16px auto 40px; }
+  footer { color: var(--muted); font-size: 12px; padding: 20px 0 40px; border-top: 1px solid var(--line); margin-top: 20px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .err { color: var(--new); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>期刊新文章追蹤</h1>
+      <span class="meta" id="updated">載入中…</span>
+    </div>
+    <div class="controls">
+      <input type="search" id="q" placeholder="搜尋標題、作者、摘要">
+      <select id="journal"><option value="">全部期刊</option></select>
+      <select id="range">
+        <option value="1">最近 1 天</option>
+        <option value="3">最近 3 天</option>
+        <option value="7" selected>最近 7 天</option>
+        <option value="30">最近 30 天</option>
+        <option value="9999">全部</option>
+      </select>
+    </div>
+    <div class="controls">
+      <div class="chips" id="cats"></div>
+      <div class="chips">
+        <button id="onlyNew">只看未讀</button>
+        <button id="onlyStar">★ 收藏</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="kw">
+        <input type="text" id="kw" placeholder="關鍵字（用逗號分隔），例如 insecticide, microbiome, biocontrol">
+        <button id="onlyKw">只看符合</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="summary"><span id="count"></span><button id="markRead">全部標為已讀</button></div>
+  <div id="list"></div>
+  <button class="more" id="more" hidden>顯示更多</button>
+  <footer id="foot"></footer>
+</main>
+
+<script>
+(function () {
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var PAGE = 150;
+  var state = {
+    data: null, cat: store.get('cat', ''), onlyNew: false, onlyStar: false,
+    onlyKw: store.get('onlyKw', false), shown: PAGE,
+    lastRead: store.get('lastRead', null), stars: store.get('stars', {})
+  };
+  var catColors = {};
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function keywords() {
+    return $('kw').value.split(/[,，]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+  }
+  function highlight(text, kws) {
+    var t = esc(text);
+    if (!kws.length) return t;
+    var re = new RegExp('(' + kws.map(function (k) { return esc(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi');
+    return t.replace(re, '<mark>$1</mark>');
+  }
+  function fmtDay(iso) {
+    var d = new Date(iso);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var day = new Date(d); day.setHours(0, 0, 0, 0);
+    var diff = Math.round((today - day) / 86400000);
+    var w = '日一二三四五六'[d.getDay()];
+    var s = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日（週' + w + '）';
+    if (diff === 0) return '今天 · ' + s;
+    if (diff === 1) return '昨天 · ' + s;
+    return d.getFullYear() + ' 年 ' + s;
+  }
+  function isNew(a) { return !state.lastRead || a.first_seen > state.lastRead; }
+
+  function filtered() {
+    var q = $('q').value.trim().toLowerCase();
+    var j = $('journal').value;
+    var days = +$('range').value;
+    var since = new Date(Date.now() - days * 86400000).toISOString();
+    var kws = keywords();
+    return state.data.articles.filter(function (a) {
+      if (state.onlyStar) { if (!state.stars[a.doi]) return false; }
+      else if (a.first_seen < since) return false;
+      if (state.cat && a.category !== state.cat) return false;
+      if (j && a.journal !== j) return false;
+      if (state.onlyNew && !isNew(a)) return false;
+      var hay = (a.title + ' ' + a.authors + ' ' + a.abstract).toLowerCase();
+      if (q && hay.indexOf(q) < 0) return false;
+      if (state.onlyKw && kws.length && !kws.some(function (k) { return hay.indexOf(k) >= 0; })) return false;
+      return true;
+    });
+  }
+
+  function render() {
+    var list = filtered();
+    var kws = keywords();
+    var newCount = state.data.articles.filter(isNew).length;
+    $('count').textContent = '共 ' + list.length + ' 篇' + (newCount ? '　·　' + newCount + ' 篇未讀' : '');
+    if (!list.length) {
+      $('list').innerHTML = '<div class="empty">這個條件下沒有文章。</div>';
+      $('more').hidden = true; return;
+    }
+    var html = [], lastDay = '';
+    list.slice(0, state.shown).forEach(function (a) {
+      var day = fmtDay(a.first_seen);
+      if (day !== lastDay) { html.push('<h2 class="day">' + day + '</h2>'); lastDay = day; }
+      var nw = isNew(a);
+      html.push(
+        '<article class="item' + (nw ? ' isnew' : '') + '">' +
+        '<div class="row1"><span class="jtag" style="color:' + (catColors[a.category] || 'inherit') + '">' + esc(a.journal) + '</span>' +
+        (nw ? '<span class="newb">NEW</span>' : '') +
+        (a.date ? '<span class="date">出版 ' + esc(a.date) + '</span>' : '') +
+        '<button class="star' + (state.stars[a.doi] ? ' on' : '') + '" data-doi="' + esc(a.doi) + '" title="收藏">' + (state.stars[a.doi] ? '★' : '☆') + '</button></div>' +
+        '<a class="title" href="' + esc(a.url) + '" target="_blank" rel="noopener">' + highlight(a.title, kws) + '</a>' +
+        (a.authors ? '<div class="authors">' + esc(a.authors) + '</div>' : '') +
+        (a.abstract ? '<details><summary>摘要</summary>' + highlight(a.abstract, kws) + '</details>' : '') +
+        '</article>');
+    });
+    $('list').innerHTML = html.join('');
+    $('more').hidden = list.length <= state.shown;
+  }
+
+  function buildControls() {
+    var d = state.data, palette = ['--c1', '--c2', '--c3', '--c4', '--c5'];
+    d.categories.forEach(function (c, i) { catColors[c] = 'var(' + palette[i % palette.length] + ')'; });
+    var cats = [''].concat(d.categories);
+    $('cats').innerHTML = cats.map(function (c) {
+      return '<button data-cat="' + esc(c) + '" class="' + (state.cat === c ? 'on' : '') + '">' + (c ? esc(c) : '全部') + '</button>';
+    }).join('');
+    var counts = {};
+    d.articles.forEach(function (a) { counts[a.journal] = (counts[a.journal] || 0) + 1; });
+    d.categories.forEach(function (c) {
+      var g = document.createElement('optgroup'); g.label = c;
+      d.journals.filter(function (j) { return j.category === c; }).forEach(function (j) {
+        var o = document.createElement('option'); o.value = j.name;
+        o.textContent = j.name + ' (' + (counts[j.name] || 0) + ')'; g.appendChild(o);
+      });
+      $('journal').appendChild(g);
+    });
+    var saved = store.get('kw', null);
+    $('kw').value = saved !== null ? saved : (d.keywords || []).join(', ');
+    $('onlyKw').classList.toggle('on', state.onlyKw);
+    $('updated').textContent = '最後更新：' + new Date(d.last_run).toLocaleString('zh-TW', { hour12: false });
+    var bad = Object.keys(d.status || {}).filter(function (k) { return !d.status[k].ok; });
+    $('foot').innerHTML = '追蹤 ' + d.journals.length + ' 本期刊，資料來源 Crossref，每 6 小時自動更新。' +
+      (bad.length ? '<br><span class="err">這次抓取失敗：' + bad.map(esc).join('、') + '（請檢查 journals.json 的 ISSN）</span>' : '');
+  }
+
+  function bind() {
+    ['q', 'journal', 'range'].forEach(function (id) {
+      $(id).addEventListener('input', function () { state.shown = PAGE; render(); });
+    });
+    $('kw').addEventListener('input', function () { store.set('kw', $('kw').value); render(); });
+    $('cats').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      state.cat = b.dataset.cat; store.set('cat', state.cat);
+      Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('on', x === b); });
+      state.shown = PAGE; render();
+    });
+    $('onlyNew').addEventListener('click', function () { state.onlyNew = !state.onlyNew; this.classList.toggle('on', state.onlyNew); render(); });
+    $('onlyStar').addEventListener('click', function () { state.onlyStar = !state.onlyStar; this.classList.toggle('on', state.onlyStar); render(); });
+    $('onlyKw').addEventListener('click', function () { state.onlyKw = !state.onlyKw; store.set('onlyKw', state.onlyKw); this.classList.toggle('on', state.onlyKw); render(); });
+    $('markRead').addEventListener('click', function () {
+      state.lastRead = state.data.last_run; store.set('lastRead', state.lastRead); render();
+    });
+    $('more').addEventListener('click', function () { state.shown += PAGE; render(); });
+    $('list').addEventListener('click', function (e) {
+      var b = e.target.closest('.star'); if (!b) return;
+      var doi = b.dataset.doi;
+      if (state.stars[doi]) delete state.stars[doi];
+      else {
+        var a = state.data.articles.find(function (x) { return x.doi === doi; });
+        state.stars[doi] = true; if (a) store.set('star:' + doi, a);
+      }
+      store.set('stars', state.stars); render();
+    });
+  }
+
+  fetch('data.json', { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error(r.status); return r.json();
+  }).then(function (d) {
+    // keep starred articles visible even after they age out of data.json
+    var have = {}; d.articles.forEach(function (a) { have[a.doi] = 1; });
+    Object.keys(state.stars).forEach(function (doi) {
+      var a = store.get('star:' + doi, null); if (a && !have[doi]) d.articles.push(a);
+    });
+    state.data = d; buildControls(); bind(); render();
+  }).catch(function () {
+    $('updated').textContent = '';
+    $('list').innerHTML = '<div class="empty">還沒有資料。請到 GitHub 的 Actions 頁面手動執行一次「Update journal articles」。</div>';
+  });
+})();
+</script>
+</body>
+</html>
