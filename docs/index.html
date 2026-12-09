@@ -74,6 +74,9 @@
   .kw input { flex: 1; }
   .summary { color: var(--muted); font-size: 13px; padding: 14px 0 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   h2.day { font-size: 14px; color: var(--muted); font-weight: 600; margin: 22px 0 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; padding: 5px 14px; background: var(--card); }
+  .seg button.on { background: var(--text); color: var(--bg); }
   .jgrid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
   .jchip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; font-size: 14px;
     background: var(--card); border: 1px solid var(--line); }
@@ -184,7 +187,7 @@
 
 <main class="wrap">
   <div class="alert" id="alert" hidden></div>
-  <div class="summary"><span><button id="back" hidden>← Back</button> <span id="count"></span></span><button id="markRead">Mark all as read</button></div>
+  <div class="summary"><span><button id="back" hidden>← Back</button> <span id="count"></span></span><span class="seg" id="mode" hidden><button data-mode="daily">Daily</button><button data-mode="weekly">Weekly</button></span></div>
   <div id="list"></div>
   <button class="more" id="more" hidden>Show more</button>
   <footer id="foot"></footer>
@@ -238,6 +241,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var PAGE = 150;
   var state = {
+    mode: store.get('mode', 'daily'),
     data: null, topic: store.get('topic', ''), theme: store.get('theme', ''),
     onlyKw: store.get('onlyKw', false), shown: PAGE,
     lastRead: store.get('lastRead', null), stars: store.get('stars', {}),
@@ -276,6 +280,17 @@
     if (!srcs.length) return t;
     return t.replace(new RegExp('(' + srcs.join('|') + ')', 'gi'), '<mark>$1</mark>');
   }
+  function weekLabel(iso) {
+    var d = new Date(iso); d.setHours(0, 0, 0, 0);
+    var start = new Date(d); start.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    var end = new Date(start); end.setDate(start.getDate() + 6);
+    var now = new Date(); now.setHours(0, 0, 0, 0);
+    var thisStart = new Date(now); thisStart.setDate(now.getDate() - (now.getDay() + 6) % 7);
+    var diff = Math.round((thisStart - start) / (7 * 86400000));
+    var f = function (x, y) { return x.toLocaleDateString('en-US', y ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }); };
+    var range = f(start) + ' – ' + f(end, start.getFullYear() !== now.getFullYear());
+    return diff === 0 ? 'This week · ' + range : diff === 1 ? 'Last week · ' + range : range;
+  }
   function fmtDay(iso) {
     var d = new Date(iso);
     var today = new Date(); today.setHours(0, 0, 0, 0);
@@ -289,7 +304,7 @@
   /* 生物相關判斷：只套用在 BIO_CATS 分類（綜合期刊） */
   var BIO_CATS = ['綜合', 'General'];
   /* 分類在資料裡沿用原本的名稱，畫面上顯示英文 */
-  var CAT_LABEL = { '綜合': 'General', '微生物': 'Microbiology', '害蟲': 'Pests & Insects', '生態': 'Ecology', '植物': 'Plants' };
+  var CAT_LABEL = { '綜合': 'General', '微生物': 'Microbiology', '害蟲': 'Insects & Pests', '生態': 'Ecology', '植物': 'Plants', '綜述': 'Reviews' };
   function catLabel(c) { return CAT_LABEL[c] || c; }
   function catKey(label) {
     var low = label.toLowerCase();
@@ -357,26 +372,34 @@
     { key: 'animals', label: 'Animals', cats: [],
       re: /\b(?:animals?\b|vertebrate|mammal|rodent|mouse\b|mice\b|rats?\b|primate|monkey|macaque|apes?\b|chimpanzee|orangutan|gorilla|birds?\b|avian|songbird|chicken|fish|zebrafish|cichlid|salmon|shark|amphibian|frog|tadpole|salamander|reptil|lizard|snake|turtle|crocodil|whale|dolphin|bats?\b|elephant|deer|wol(?:f|ves)|bears?\b|tiger|leopard|livestock|cattle|cows?\b|pigs?\b|sheep|goat|horse|dogs?\b|cats?\b|wildlife|fauna|predator)/i },
     { key: 'pests', label: 'Insects & Pests', cats: ['害蟲', 'Pests & Insects'],
+      journals: ['Current Opinion in Insect Science', 'Annual Review of Entomology'],
       re: /\b(?:insect|entomo|pests?\b|pesticid|insecticid|biocontrol|biological control|parasitoid|aphid|mosquito|beetle|weevil|moth|butterfl|lepidopt|caterpillar|bees?\b|bumblebee|wasp|ants?\b|termite|locust|grasshopper|fly\b|flies\b|drosophila|larva|pollinat|whitefl|thrips|planthopper|leafhopper|psyllid|mites?\b|ticks?\b|nematode|arthropod|invertebrate|hemipter|coleopter|dipter|hymenopter)/i },
   ];
   /* Disciplines (second row). Ecology also includes every journal in the ecology category;
      the others match words in the title or abstract. Can be combined with an organism above. */
   var THEMES = [
-    { key: 'ecology', label: 'Ecology', strict: true, cats: ['生態', 'Ecology'],
+    { key: 'ecology', label: 'Ecology', strict: true, cats: ['生態', 'Ecology'], journals: ['Trends in Ecology & Evolution'],
       re: /\b(?:ecolog|ecosystem|communit|population (?:dynamic|ecolog|growth|size|declin|viabilit)|demograph|predat|prey\b|herbivor|competit|mutualis|facilitat|food webs?|trophic|species interaction|coexist|niche|dispersal|foraging|habitat|biodivers|species richness|conservation|extinct|invasi|restoration|fragmentation|global change|climate|warming|drought|biogeochem|carbon (?:cycl|sequest|stor|flux)|nitrogen (?:cycl|deposition)|nutrient cycl|decomposition|phenolog|range shift|landscape ecolog|biogeograph|environmental dna|edna\b)/i },
-    { key: 'evolution', label: 'Evolutionary Biology', strict: true, cats: [],
+    { key: 'evolution', label: 'Evolutionary Biology', strict: true, cats: [], journals: ['Trends in Ecology & Evolution'],
       re: /\b(?:evolution|evolv|adaptat|adaptive (?:evolution|radiation|divergence|trait)|natural selection|sexual selection|selection (?:pressure|on)|phylogen|speciation|hybridi|introgress|population genetic|gene flow|local adaptation|diversification|ancestral|ancestor|convergen|coevolution|macroevolution|microevolution|lineage|divergen|fossil|heritab|domestication)/i },
     { key: 'molecular', label: 'Molecular Biology', strict: true, cats: [],
       re: /\b(?:molecular|genes?\b|gene expression|transcript|rnas?\b|mrna|microrna|small rna|dna\b|protein|enzym|receptor|kinase|signall?ing (?:pathway|cascade)|transcription factor|crispr|knockout|knockdown|mutant|epigen|methylation|chromatin|histone|genom|proteom|metabolom|single.cell|cells?\b|cellular|mitochondri|chloroplast|organelle|cryo.?em|structural basis|structure of)/i },
     { key: 'physiology', label: 'Physiology', strict: true, cats: [],
       re: /\b(?:physiolog|metabol|hormon|endocrin|glucocorticoid|corticosterone|thermal (?:tolerance|performance|limit)|heat tolerance|cold tolerance|thermoregulat|osmoregulat|respirat|photosynth|immun|nutrition|digest|growth rate|body size|reproduct|fecundity|ageing|aging|senescen|stress response|oxidative stress|neural|neuron|brain|sensory|olfact|vision|hearing|locomot|muscle|circadian|toxicity|detoxif)/i },
     { key: 'behaviour', label: 'Behaviour', strict: true, cats: [],
-      re: /\b(?:behaviou?r|cognit|learning|social|mating|courtship|mate choice|foraging|aggressi|cooperat|communicat|vocal|song|signall?ing behaviou?r|personalit|parental care|navigation|migrat|predator avoidance|anti.predator|play\b|dominance)/i }
+      re: /\b(?:behaviou?r|cognit|learning|social|mating|courtship|mate choice|foraging|aggressi|cooperat|communicat|vocal|song|signall?ing behaviou?r|personalit|parental care|navigation|migrat|predator avoidance|anti.predator|play\b|dominance)/i },
+    // Reviews: everything from review journals, plus articles whose title marks them as a review
+    { key: 'reviews', label: 'Reviews', titleOnly: true, cats: ['綜述', 'Reviews'],
+      // a review word at the start of the title or right after a colon/dash ("…: a review", "Perspective: …")
+      re: /(?:^|[:\u2013\u2014]\s*)(?:an?\s+)?(?:(?:systematic|critical|comprehensive|global|quantitative|narrative|integrative|historical|holistic)\s+)?(?:review|overview|synthesis|perspective|meta-analysis|primer|outlook)\b/i,
+      re2: /\b(?:systematic review|meta-analys[ie]s|literature review|a review of|holistic review|state of the art|horizon scan|perspective paper)\b/i }
   ];
   var ALL_TOPICS = TOPICS.concat(THEMES);
   function inTopic(a, t) {
     if (t.cats.indexOf(a.category) >= 0) return true;
+    if (t.journals && t.journals.indexOf(a.journal) >= 0) return true;
     var k = '_t_' + t.key;
+    if (t.titleOnly) { if (a[k] === undefined) a[k] = t.re.test(a.title || '') || (!!t.re2 && t.re2.test(a.title || '')); return a[k]; }
     if (a[k] === undefined) {
       if (t.strict) {
         // disciplines: the title mentions it, or the abstract uses at least two different terms
@@ -409,7 +432,10 @@
   };
   function abbr(name) { return ABBR[name] || name; }
 
-  function isNew(a) { return !state.lastRead || (a.first_seen > state.lastRead && a.first_seen <= isoNow()); }
+  function isNew(a) {
+    var t = Date.parse(a.first_seen), since = state.prevVisit || (Date.now() - 86400e3);
+    return t > since && t <= Date.now();
+  }
 
   function filtered(anyJournal) {
     var q = $('q').value.trim().toLowerCase();
@@ -476,12 +502,23 @@
     // (Searching, a keyword filter or a topic switches back to the article list.)
     var overview = state.view === 'research' && !state.topic && !state.theme && !sel && !$('q').value.trim() &&
       !(state.onlyKw && kws.length);
+    $('mode').hidden = !overview;
     if (overview) {
-      var days = Object.keys(perDay), nj = {};
+      Array.prototype.forEach.call($('mode').children, function (b) { b.classList.toggle('on', b.dataset.mode === state.mode); });
+      var groups = perDay, nj = {};
+      if (state.mode === 'weekly') {
+        // calendar weeks, Monday to Sunday
+        groups = {};
+        list.forEach(function (a) {
+          var wk = weekLabel(a.first_seen), m = groups[wk] || (groups[wk] = {});
+          m[a.journal] = (m[a.journal] || 0) + 1;
+        });
+      }
+      var days = Object.keys(groups);
       list.forEach(function (a) { nj[a.journal] = 1; });
       $('count').textContent = list.length + ' articles from ' + Object.keys(nj).length + ' journals';
       $('list').innerHTML = days.map(function (day) {
-        var m = perDay[day];
+        var m = groups[day];
         return '<h2 class="day">' + day + '</h2><div class="jgrid">' +
           Object.keys(m).sort(function (x, y) { return m[y] - m[x] || x.localeCompare(y); }).map(function (j) {
             return '<button class="jchip" data-jump="' + esc(j) + '"><span>' + esc(j) + '</span><span class="n">' + m[j] + '</span></button>';
@@ -561,22 +598,40 @@
     Array.prototype.forEach.call($('journal').options, function (o) {
       if (!o.value) return;
       var j = state.data.journals.find(function (x) { return x.name === o.value; }) || {};
-      o.textContent = o.value + ' (' + (counts[o.value] || 0) + ')' + (j.personal ? ' · my list' : '') + (state.hidden[o.value] ? ' · hidden' : '');
+      o.textContent = o.value + ' (' + (counts[o.value] || 0) + ')' + (state.hidden[o.value] ? ' · hidden' : '');
     });
   }
 
+  /* Fixed order for categories; journals A–Z inside each (ignoring a leading "The"); your own journals in their own group */
+  var CAT_ORDER = ['綜合', '微生物', '植物', '害蟲', '生態', '綜述'];
+  function sortCats(cats) {
+    return cats.slice().sort(function (a, b) {
+      var ia = CAT_ORDER.indexOf(a), ib = CAT_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || catLabel(a).localeCompare(catLabel(b));
+    });
+  }
+  function byName(a, b) {
+    var k = function (j) { return j.name.replace(/^the\s+/i, '').toLowerCase(); };
+    return k(a).localeCompare(k(b));
+  }
   function buildJournalSelect() {
     var d = state.data, counts = {};
     d.articles.forEach(function (a) { counts[a.journal] = (counts[a.journal] || 0) + 1; });
-    d.categories.forEach(function (c) {
-      var g = document.createElement('optgroup'); g.label = catLabel(c);
-      d.journals.filter(function (j) { return j.category === c; }).forEach(function (j) {
+    var addGroup = function (label, list) {
+      if (!list.length) return;
+      var g = document.createElement('optgroup'); g.label = label;
+      list.slice().sort(byName).forEach(function (j) {
         var o = document.createElement('option'); o.value = j.name;
-        o.textContent = j.name + ' (' + (counts[j.name] || 0) + ')' + (j.personal ? ' · my list' : '') + (state.hidden[j.name] ? ' · hidden' : '');
+        o.textContent = j.name + ' (' + (counts[j.name] || 0) + ')' + (state.hidden[j.name] ? ' · hidden' : '');
         g.appendChild(o);
       });
       $('journal').appendChild(g);
+    };
+    var site = d.journals.filter(function (j) { return !j.personal; });
+    sortCats(Array.from(new Set(site.map(function (j) { return j.category; })))).forEach(function (c) {
+      addGroup(catLabel(c), site.filter(function (j) { return j.category === c; }));
     });
+    addGroup('My list', d.journals.filter(function (j) { return j.personal; }));
   }
 
   function buildFooter() {
@@ -631,8 +686,9 @@
       state.shown = PAGE; render();
     });
     $('onlyKw').addEventListener('click', function () { state.onlyKw = !state.onlyKw; store.set('onlyKw', state.onlyKw); this.classList.toggle('on', state.onlyKw); render(); });
-    $('markRead').addEventListener('click', function () {
-      state.lastRead = isoNow(); store.set('lastRead', state.lastRead); render();
+    $('mode').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      state.mode = b.dataset.mode; store.set('mode', state.mode); render();
     });
     $('more').addEventListener('click', function () { state.shown += PAGE; render(); });
     bindManage();
@@ -691,14 +747,14 @@
   }
   function allCats() {
     var c = (M.cfg ? M.cfg.journals : state.base.journals).concat(M.adds, state.personal).map(function (j) { return j.category; });
-    return Array.from(new Set(state.base.categories.concat(c)));
+    return sortCats(Array.from(new Set(state.base.categories.concat(c))));
   }
   function renderJList() {
     var js = M.cfg.journals.map(function (j) { return { j: j, added: false }; })
       .concat(M.adds.map(function (j) { return { j: j, added: true }; }));
     var html = [];
     allCats().forEach(function (c) {
-      var rows = js.filter(function (x) { return x.j.category === c; });
+      var rows = js.filter(function (x) { return x.j.category === c; }).sort(function (x, y) { return byName(x.j, y.j); });
       if (!rows.length) return;
       html.push('<div class="cathead">' + esc(catLabel(c)) + '</div>');
       rows.forEach(function (x) {
