@@ -228,9 +228,9 @@
 
   function isNew(a) { return !state.lastRead || (a.first_seen > state.lastRead && a.first_seen <= isoNow()); }
 
-  function filtered() {
+  function filtered(anyJournal) {
     var q = $('q').value.trim().toLowerCase();
-    var j = $('journal').value;
+    var j = anyJournal ? '' : $('journal').value;
     var days = +$('range').value;
     var since = new Date(Date.now() - days * 86400000).toISOString();
     var kws = keywords();
@@ -251,7 +251,9 @@
   }
 
   function render() {
-    var list = filtered();
+    var all = filtered(true), sel = $('journal').value;
+    var list = sel ? filtered() : all;
+    updateJournalCounts(all);
     var kws = keywords();
     $('count').textContent = '共 ' + list.length + ' 篇';
     if (!list.length) {
@@ -305,6 +307,17 @@
     $('onlyKw').classList.toggle('on', state.onlyKw);
     $('updated').textContent = '最後更新：' + new Date(d.last_run).toLocaleString('zh-TW', { hour12: false });
     buildFooter();
+  }
+
+  // 下拉選單的篇數跟著目前的篩選條件（時間範圍、分類、搜尋、生物篩選）變動
+  function updateJournalCounts(all) {
+    var counts = {};
+    all.forEach(function (a) { counts[a.journal] = (counts[a.journal] || 0) + 1; });
+    Array.prototype.forEach.call($('journal').options, function (o) {
+      if (!o.value) return;
+      var j = state.data.journals.find(function (x) { return x.name === o.value; }) || {};
+      o.textContent = o.value + ' (' + (counts[o.value] || 0) + ')' + (j.personal ? '（個人）' : '') + (state.hidden[o.value] ? '（已隱藏）' : '');
+    });
   }
 
   function buildJournalSelect() {
