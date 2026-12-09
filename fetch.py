@@ -21,7 +21,7 @@ CONFIG = os.path.join(ROOT, "journals.json")
 DATA = os.path.join(ROOT, "docs", "data.json")
 # Bump when the way dates are worked out changes: the next run re-fetches the
 # full look-back window and re-dates articles that were back-filled.
-DATA_VERSION = 3
+DATA_VERSION = 4
 
 API = os.environ.get("CROSSREF_API", "https://api.crossref.org")
 MAILTO = os.environ.get("CROSSREF_MAILTO", "")
@@ -30,7 +30,8 @@ MAX_PER_JOURNAL = 1500
 SKIP_TITLE = re.compile(
     r"^(author correction|publisher correction|correction|corrigendum|erratum|"
     r"retraction|retracted|expression of concern|editorial expression|"
-    r"withdrawal|addendum)\b",
+    r"withdrawal|addendum|issue information|in this issue|cover image|"
+    r"table of contents|masthead|editorial board|front matter|back matter)\b",
     re.I,
 )
 
@@ -98,6 +99,22 @@ def format_authors(authors):
     return ", ".join(names)
 
 
+# Journals whose short pieces (editorials, perspectives, letters, news) are
+# registered like research articles; 1-2 authors there usually means one of those.
+FEW_AUTHOR_NEWS = {"Science", "PNAS", "Cell", "Current Biology", "PLOS Biology"}
+
+
+def article_kind(doi, n_authors, journal_name):
+    """'news' for news, comment, editorials, book reviews, careers; else 'research'."""
+    if re.match(r"10\.1038/d4\d{4}-", doi):  # Nature family news and comment
+        return "news"
+    if n_authors == 0:
+        return "news"
+    if journal_name in FEW_AUTHOR_NEWS and n_authors <= 2:
+        return "news"
+    return "research"
+
+
 def to_article(item, journal):
     title = clean_text(" ".join(item.get("title") or []))
     if not title or SKIP_TITLE.search(title):
@@ -124,6 +141,7 @@ def to_article(item, journal):
         "authors": format_authors(item.get("author")),
         "date": date,
         "abstract": clean_text(item.get("abstract"), 700),
+        "kind": article_kind(doi, len(item.get("author") or []), journal["name"]),
     }
 
 
