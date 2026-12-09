@@ -19,9 +19,13 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(ROOT, "journals.json")
 DATA = os.path.join(ROOT, "docs", "data.json")
+# Full abstracts live in their own file, loaded by the page in the background,
+# so data.json stays small enough to open quickly on a phone.
+ABSTRACTS = os.path.join(ROOT, "docs", "abstracts.json")
+PREVIEW_CHARS = 400
 # Bump when the way dates are worked out changes: the next run re-fetches the
 # full look-back window and re-dates articles that were back-filled.
-DATA_VERSION = 4
+DATA_VERSION = 5
 
 API = os.environ.get("CROSSREF_API", "https://api.crossref.org")
 MAILTO = os.environ.get("CROSSREF_MAILTO", "")
@@ -140,7 +144,7 @@ def to_article(item, journal):
         "category": journal["category"],
         "authors": format_authors(item.get("author")),
         "date": date,
-        "abstract": clean_text(item.get("abstract"), 700),
+        "abstract": clean_text(item.get("abstract")),
         "kind": article_kind(doi, len(item.get("author") or []), journal["name"]),
     }
 
@@ -197,6 +201,15 @@ def main():
         with open(DATA, encoding="utf-8") as f:
             old = json.load(f)
 
+    # Put full abstracts back on the stored articles.
+    if os.path.exists(ABSTRACTS):
+        with open(ABSTRACTS, encoding="utf-8") as f:
+            full = json.load(f)
+        for a in old.get("articles", []):
+            if a.get("doi") in full:
+                a["abstract"] = full[a["doi"]]
+            a.pop("abs_more", None)
+
     now = now_utc()
     first_run = not old.get("last_run")
     rebuild = old.get("version", 1) < DATA_VERSION
@@ -242,6 +255,17 @@ def main():
     articles = [a for a in by_doi.values() if a.get("first_seen", stamp) >= cutoff]
     articles.sort(key=lambda a: (a.get("first_seen", ""), a.get("date") or ""), reverse=True)
 
+    abstracts = {}
+    slim = []
+    for a in articles:
+        b = dict(a)
+        if len(b.get("abstract") or "") > PREVIEW_CHARS:
+            abstracts[b["doi"]] = b["abstract"]
+            b["abstract"] = clean_text(b["abstract"], PREVIEW_CHARS)
+            b["abs_more"] = True
+        slim.append(b)
+    articles = slim
+
     out = {
         "version": DATA_VERSION,
         "last_run": stamp,
@@ -254,6 +278,8 @@ def main():
     os.makedirs(os.path.dirname(DATA), exist_ok=True)
     with open(DATA, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    with open(ABSTRACTS, "w", encoding="utf-8") as f:
+        json.dump(abstracts, f, ensure_ascii=False, separators=(",", ":"))
 
     failed = [n for n, s in status.items() if not s["ok"]]
     print(f"\nNew articles: {added}. Total kept: {len(articles)}.")
